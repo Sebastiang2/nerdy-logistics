@@ -1,0 +1,40 @@
+# Terraform: state and plans can contain secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# .terraform.lock.hcl is committed on purpose
+
+# Secrets and local credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+credentials.json
+kubeconfig
+*.kubeconfig
+
+# .NET
+[Bb]in/
+[Oo]bj/
+TestResults/
+*.user
+
+# Editors and OS
+.DS_Store
+.idea/
+.vs/
+.claude/settings.local.json

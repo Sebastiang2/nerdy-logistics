@@ -1,0 +1,34 @@
+# Benchmark and evidence
+
+## Benchmark design
+
+Use synthetic data in an isolated test environment. Record the application version, infrastructure size, load generator, test duration and measurement window.
+
+1. Establish a steady-state baseline for Booking and Tracking.
+2. Increase load progressively toward 10–15x baseline, within approved cost and capacity limits.
+3. Run a stress or controlled failure experiment, such as pausing Shipment consumers and resuming them.
+4. Measure throughput, valid request success rate, P95 latency, queue age, processing completion, scaling time and resource utilisation.
+5. Compare results to the SLOs. Identify the bottleneck and capacity headroom. Record failures honestly.
+
+Do not infer 99.9% monthly availability from a short benchmark. A single health-check latency is insufficient to establish P95 under load.
+
+## Proposed regression gate
+
+Compare a candidate to the recorded baseline under the same load and environment. Block releases for failed business invariants, duplicate bookings, unhandled messages or agreed latency and error-rate breaches. Choose a tolerable throughput regression from baseline variability. Store results and review thresholds before enforcing them.
+
+## Evidence map template
+
+| Claim | Evidence to collect | Status |
+| --- | --- | --- |
+| Reproducible infrastructure | Terraform plan and apply with resource names | Pending |
+| Event flow | Trace and database records for one test booking | Pending |
+| Duplicate safety | Replay same event and verify one booking | Pending |
+| Scaling | KEDA queue load and replica count | Pending |
+| Recovery | Failover timeline and last recovered transaction | Pending |
+| Monitoring | Triggered alert and linked runbook | Pending |
+| Governance | Policy denial and Finance read-only access | Pending |
+| Cost | Actual spend and workload showback | Pending |
+| Performance | Baseline and stress results | Pending |
+| AI use | Screenshots and verification notes | Pending |
+
+Use student-identifiable resource naming or user context in screenshots. Redact secrets and personal data. Add report page numbers and evidence IDs to the final map. Record which capabilities are proposed and which were demonstrated.
