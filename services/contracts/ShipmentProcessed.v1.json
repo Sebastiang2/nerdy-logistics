@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nerdy-logistics:event:ShipmentProcessed:v1",
+  "title": "ShipmentProcessed v1",
+  "description": "Consignment created for a confirmed booking. Published by Shipment, consumed by Tracking.",
+  "type": "object",
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "const": "ShipmentProcessed"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "(Z|\\+00:00)$"
+    },
+    "correlationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "description": "Stable journey ID, shared by every event in one customer journey."
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "consignmentNumber": {
+          "type": "string",
+          "pattern": "^NL[0-9]{12}$",
+          "description": "The number the customer tracks the parcel with."
+        },
+        "bookingId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Booking ID."
+        },
+        "bookingType": {
+          "type": "string",
+          "enum": [
+            "delivery",
+            "return"
+          ],
+          "description": "A delivery, or a customer's return to a shop."
+        }
+      },
+      "required": [
+        "consignmentNumber",
+        "bookingId",
+        "bookingType"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "occurredAt",
+    "correlationId",
+    "payload"
+  ],
+  "additionalProperties": false
+}

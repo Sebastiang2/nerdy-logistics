@@ -1,0 +1,73 @@
+# Throwaway test workload. REGISTRY is replaced by aks-smoke.sh.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: smoke
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello
+  namespace: smoke
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: hello
+  template:
+    metadata:
+      labels:
+        app: hello
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: hello
+          image: REGISTRY/samples:aspnetapp
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hello
+  namespace: smoke
+spec:
+  selector:
+    app: hello
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+# Calls the service by its internal DNS name, the way the real services will call each other.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: call-hello
+  namespace: smoke
+  labels:
+    smoke-step: call # Applied only after the app is ready.
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+      containers:
+        - name: curl
+          image: REGISTRY/curl:latest
+          args: ["-fsS", "-o", "/dev/null", "-w", "HTTP %{http_code} in %{time_total}s\n", "http://hello.smoke.svc.cluster.local/"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }

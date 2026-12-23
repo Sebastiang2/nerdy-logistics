@@ -21,8 +21,8 @@ Compare a candidate to the recorded baseline under the same load and environment
 | Claim | Evidence to collect | Status |
 | --- | --- | --- |
 | Reproducible infrastructure | Terraform plan and apply with resource names | Pending |
-| Event flow | Trace and database records for one test booking | Pending |
-| Duplicate safety | Replay same event and verify one booking | Pending |
+| Event flow | Trace and database records for one test booking | Local: passed 2026-12-23 with parcel bookings (docs/17 results). Azure: pending |
+| Duplicate safety | Replay same event and verify one booking | Local: passed 2026-12-23 with parcel bookings (docs/17 results). Azure: pending |
 | Scaling | KEDA queue load and replica count | Pending |
 | Recovery | Failover timeline and last recovered transaction | Pending |
 | Monitoring | Triggered alert and linked runbook | Pending |

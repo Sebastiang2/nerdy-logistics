@@ -30,6 +30,62 @@ This is the implementation blueprint for the Cloud Infrastructure semester proje
 | docs/15-report-references.md | Submission checklist, remaining decisions and primary sources |
 | docs/16-implementation-contracts.md | Event contracts, ownership and acceptance tests |
 | docs/17-decision-log.md | Decisions made during the build, cost rules and open questions |
+| docs/cloud-infrastructure-project-context.md | The course brief: scenario, report sections, grading rubric and evidence checklist |
+
+## Run locally
+
+Needs Docker Desktop and the .NET 10 SDK. MySQL and RabbitMQ run in containers for local testing only; the cloud uses managed services.
+
+```bash
+cp .env.example .env                              # then change the three passwords
+docker compose up -d --build --wait               # MySQL, RabbitMQ and the four services
+tests/smoke/local-journey.sh                      # delivery: 2.5 kg from 0150 Oslo to 5003 Bergen
+tests/smoke/local-journey.sh return 5003 0150     # a customer returns a parcel
+tests/smoke/local-journey.sh delivery 0150 9170   # Svalbard is outside the delivery area: refunded
+tests/smoke/local-journey.sh delivery 0150 5003 40  # over 35 kg: refunded
+docker compose down -v                            # stop and delete the local data
+```
+
+A customer books and pays for one parcel. The parcel is a delivery, or a return to a shop:
+
+```bash
+curl -X POST localhost:8081/payments -H 'Content-Type: application/json' -d '{
+  "customerReference": "cust-demo", "bookingType": "delivery",
+  "senderPostcode": "0150", "recipientPostcode": "5003", "weightKg": 2.5,
+  "amountMinor": 12900, "currency": "NOK"}'
+```
+
+Booking refuses a postcode outside the delivery area or a parcel over 35 kg, and Payment refunds the payment. Otherwise Shipment creates a consignment number such as `NL675545955408`, and Tracking shows the parcel's history under that number. The delivery area and the weight limit are synthetic (docs/17, D-15).
+
+| Service | Address | Endpoints |
+| --- | --- | --- |
+| Payment | http://localhost:8081 | `POST /payments`, `GET /payments/{paymentReference}` |
+| Booking | http://localhost:8082 | `GET /bookings/{bookingId}`, `GET /bookings?paymentReference=` |
+| Shipment | http://localhost:8083 | `GET /shipments?bookingId=` |
+| Tracking | http://localhost:8084 | `GET /tracking/{consignmentNumber}` |
+| RabbitMQ admin | http://localhost:15672 | User `nerdy`, password from `.env` |
+
+Payment is simulated: no provider is called and no money moves. Send `"simulatedOutcome": "failed"` for a declined payment, and an `Idempotency-Key` header to make retries safe. Every service has `/health/live` and `/health/ready`.
+
+Tests:
+
+```bash
+dotnet test --project tests/UnitTests/UnitTests.csproj                # contracts and validation
+dotnet test --project tests/IntegrationTests/IntegrationTests.csproj  # docs/16 acceptance tests, needs Docker
+```
+
+## Run in Azure (dev)
+
+Check that `az account show` names the project subscription, then:
+
+```bash
+cd infrastructure/environments/dev/azure
+terraform apply                        # network, AKS and registry, about 10 minutes
+../../../../tests/smoke/aks-smoke.sh   # checks the cluster
+terraform destroy                      # always at the end of a session
+```
+
+AKS costs about 2.80 NOK an hour while it exists. See docs/17-decision-log.md for decisions and test results.
 
 ## Scope of this handoff
 

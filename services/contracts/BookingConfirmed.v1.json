@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nerdy-logistics:event:BookingConfirmed:v1",
+  "title": "BookingConfirmed v1",
+  "description": "Parcel booking accepted. Published by Booking, consumed by Shipment.",
+  "type": "object",
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "const": "BookingConfirmed"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "(Z|\\+00:00)$"
+    },
+    "correlationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "description": "Stable journey ID, shared by every event in one customer journey."
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "bookingId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Booking ID."
+        },
+        "paymentReference": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Payment reference."
+        },
+        "bookingType": {
+          "type": "string",
+          "enum": [
+            "delivery",
+            "return"
+          ],
+          "description": "A delivery, or a customer's return to a shop."
+        },
+        "senderPostcode": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$",
+          "description": "Norwegian postcode where the parcel is collected."
+        },
+        "recipientPostcode": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$",
+          "description": "Norwegian postcode where the parcel is delivered."
+        },
+        "weightKg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "description": "Weight of the parcel in kilograms."
+        }
+      },
+      "required": [
+        "bookingId",
+        "paymentReference",
+        "bookingType",
+        "senderPostcode",
+        "recipientPostcode",
+        "weightKg"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "occurredAt",
+    "correlationId",
+    "payload"
+  ],
+  "additionalProperties": false
+}
