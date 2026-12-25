@@ -6,6 +6,9 @@ public sealed class MessagingOptions
 {
     [Required] public string Uri { get; set; } = "";
 
+    /// <summary>Replaces the password in Uri. Kubernetes supplies it as the file Messaging__Password (ConnectionSettings).</summary>
+    public string? Password { get; set; }
+
     /// <summary>Total tries before a failing message is dead-lettered.</summary>
     [Range(1, 20)] public int MaxAttempts { get; set; } = 5;
 

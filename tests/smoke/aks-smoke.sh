@@ -26,6 +26,7 @@ echo "done"
 echo "== Inside the cluster (through az aks command invoke)"
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 sed "s#REGISTRY#$REGISTRY#g" "$(dirname "$0")/aks-smoke.yaml" > "$WORK/smoke.yaml"
+# shellcheck disable=SC2016 # the command is expanded inside the cluster, not here
 OUT=$(az aks command invoke -g "$RG" -n "$AKS" --file "$WORK/smoke.yaml" -o json --command '
   echo "--- nodes"; kubectl get nodes -o wide
   echo "--- system pods not running"; kubectl get pods -A --field-selector=status.phase!=Running,status.phase!=Succeeded --no-headers | grep -v "^aks-command" || echo none
@@ -37,8 +38,8 @@ OUT=$(az aks command invoke -g "$RG" -n "$AKS" --file "$WORK/smoke.yaml" -o json
   kubectl -n smoke get pods -o wide
   kubectl delete namespace smoke --wait=false >/dev/null && echo "test namespace removed"')
 echo "$OUT" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d.get("logs","")); sys.exit(d.get("exitCode",1))' || true
-check "Pod started from an image in the private registry" "echo \"\$OUT\" | grep -q 'SMOKE: app ready'"
-check "Pod reached another pod through a service name" "echo \"\$OUT\" | grep -q 'SMOKE: call HTTP 200'"
+check "Pod started from an image in the private registry" "grep -q 'SMOKE: app ready' <<< \"\$OUT\""
+check "Pod reached another pod through a service name" "grep -q 'SMOKE: call HTTP 200' <<< \"\$OUT\""
 
 echo "== $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

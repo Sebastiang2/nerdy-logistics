@@ -1,0 +1,9 @@
+# Made-up values in the shape helm/deploy-azure-dev.sh generates from terraform output for the
+# rabbitmq chart. tests/helm/render-azure.sh uses them to check the Azure variant without Azure.
+image:
+  repository: "acrexample.azurecr.io/rabbitmq"
+secrets:
+  azureKeyVault:
+    name: "kv-example"
+    tenantId: "00000000-0000-0000-0000-000000000000"
+    clientId: "00000000-0000-0000-0000-000000000006"

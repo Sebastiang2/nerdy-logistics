@@ -29,19 +29,26 @@ public sealed class RabbitConnection(IOptions<MessagingOptions> options, Service
             if (_connection is not null) await _connection.DisposeAsync();
             _connection = null;
 
-            var factory = new ConnectionFactory
-            {
-                Uri = new Uri(options.Value.Uri),
-                ClientProvidedName = service.Name,
-                AutomaticRecoveryEnabled = false,
-                TopologyRecoveryEnabled = false,
-            };
-            return _connection = await factory.CreateConnectionAsync(ct);
+            return _connection = await CreateFactory(options.Value, service.Name).CreateConnectionAsync(ct);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    public static ConnectionFactory CreateFactory(MessagingOptions options, string clientName)
+    {
+        var factory = new ConnectionFactory
+        {
+            Uri = new Uri(options.Uri),
+            ClientProvidedName = clientName,
+            AutomaticRecoveryEnabled = false,
+            TopologyRecoveryEnabled = false,
+        };
+        // Setting Uri fills in the user and password, so a password file must be applied after it.
+        if (options.Password is { Length: > 0 } password) factory.Password = password;
+        return factory;
     }
 
     public async ValueTask DisposeAsync()

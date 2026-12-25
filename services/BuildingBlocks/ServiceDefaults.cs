@@ -37,15 +37,8 @@ public static class ServiceDefaults
         });
         services.AddSingleton(TimeProvider.System);
         services.AddOptions<MessagingOptions>().BindConfiguration("Messaging").ValidateDataAnnotations().ValidateOnStart();
-        services.AddSingleton(sp =>
-        {
-            var connectionString = sp.GetRequiredService<IConfiguration>().GetConnectionString("Database")
-                ?? throw new InvalidOperationException("ConnectionStrings:Database is not configured");
-            return new MySqlDataSource(new MySqlConnectionStringBuilder(connectionString)
-            {
-                DateTimeKind = MySqlDateTimeKind.Utc,
-            }.ConnectionString);
-        });
+        builder.Configuration.AddSecretFiles();
+        services.AddSingleton(sp => new MySqlDataSource(ConnectionSettings.Database(sp.GetRequiredService<IConfiguration>())));
         services.AddSingleton<RabbitConnection>();
         services.AddHostedService<OutboxRelay>();
         // Readiness ignores the broker on purpose: reads and webhooks keep working while it is down.

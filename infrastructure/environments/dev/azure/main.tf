@@ -39,6 +39,28 @@ locals {
   name     = "nerdy-dev"
   services = ["payment", "booking", "shipment", "tracking"]
 
+  # Must match the namespace the Helm charts are installed in, or the identities will not be trusted.
+  namespace = "nerdy-logistics"
+
+  # Which Key Vault secrets each workload's identity may read (D-25). The service accounts are
+  # created by the Helm charts in helm/.
+  workloads = merge(
+    { for service in local.services : service => {
+      service_account = service
+      secrets         = ["mysql-${service}-password", "rabbitmq-password"]
+    } },
+    {
+      db-setup = {
+        service_account = "db-setup"
+        secrets         = concat(["mysql-admin-password"], [for service in local.services : "mysql-${service}-password"])
+      }
+      rabbitmq = {
+        service_account = "rabbitmq"
+        secrets         = ["rabbitmq-password"]
+      }
+    }
+  )
+
   # Increase by one to generate new passwords and send the new admin password to MySQL.
   secret_rotation = 1
 
@@ -109,7 +131,7 @@ module "secrets" {
   admin_object_id          = data.azurerm_client_config.current.object_id
   admin_ips                = var.admin_ips
   allowed_subnet_ids       = [module.network.subnet_ids["aks"]]
-  generated_secrets        = concat(["mysql-admin-password"], [for service in local.services : "mysql-${service}-password"])
+  generated_secrets        = concat(["mysql-admin-password", "rabbitmq-password"], [for service in local.services : "mysql-${service}-password"])
   rotation                 = local.secret_rotation
   purge_protection_enabled = false # Dev only, so destroy can remove the vault. Keep it on in staging and prod.
   tags                     = merge(local.common_tags, { workload = "secrets" })
@@ -138,4 +160,17 @@ module "mysql" {
   administrator_password         = ephemeral.azurerm_key_vault_secret.mysql_admin.value
   administrator_password_version = local.secret_rotation
   tags                           = merge(local.common_tags, { workload = "database" })
+}
+
+module "workload_identity" {
+  source = "../../../modules/workload-identity/azure"
+
+  name                = local.name
+  resource_group_name = azurerm_resource_group.this.name
+  location            = azurerm_resource_group.this.location
+  oidc_issuer_url     = module.aks.oidc_issuer_url
+  namespace           = local.namespace
+  workloads           = local.workloads
+  secret_ids          = module.secrets.secret_ids
+  tags                = merge(local.common_tags, { workload = "identity" })
 }

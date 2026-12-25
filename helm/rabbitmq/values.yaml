@@ -1,0 +1,43 @@
+# One RabbitMQ node with its own disk. Never put a password here (docs/06).
+
+image:
+  repository: rabbitmq
+  tag: 4.2.9-management
+  digest: sha256:576aeaa75079aaa056cbec02de01327105d9c4dac6ab5281fc837993d0dacc20
+  pullPolicy: IfNotPresent
+
+# The user the services log in as. Its password is the file "password" from the secrets below.
+user: nerdy
+
+secrets:
+  # kubernetes: the existing Secret <release>-secrets, with the key "password" (local tests).
+  # azureKeyVault: the Key Vault CSI driver fetches rabbitmq-password as the service account's
+  # own identity (D-25). The service account is named after the release: rabbitmq.
+  provider: kubernetes
+  azureKeyVault:
+    name: ""
+    tenantId: ""
+    clientId: ""
+
+persistence:
+  size: 2Gi
+  storageClass: ""  # empty uses the cluster default (managed-csi on AKS)
+
+# RabbitMQ blocks publishers when it nears this much memory, so the container limit is the same number.
+memoryMiB: 512
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+
+networkPolicy:
+  enabled: true
+  # Pods that may use AMQP on port 5672. By default the four services.
+  amqpClients:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/part-of: nerdy-logistics
+  # Pods that may use the management API on port 15672, such as a KEDA scaler. None by default.
+  managementClients: []

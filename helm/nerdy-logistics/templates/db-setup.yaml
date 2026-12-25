@@ -1,0 +1,158 @@
+{{- if .Values.dbSetup.enabled }}
+{{- include "nerdy.checkSecrets" . }}
+{{- $ctx := dict "root" $ "name" "db-setup" }}
+{{- /* Hooks run before the services exist. Lower weights are created first; the Job runs last. */}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: db-setup
+  labels:
+    {{- include "nerdy.labels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  setup.sh: |
+    #!/bin/bash
+    # Creates or updates one MySQL user per service, with the password from its file.
+    # Each user may only use its own database, with what its migrations and queries need.
+    # Running it again sets the passwords again, so it also applies rotated passwords.
+    set -euo pipefail
+    cd /run/secrets/db-setup
+    umask 077
+    {
+      echo "[client]"
+      echo "host=$DB_HOST"
+      echo "port=$DB_PORT"
+      echo "user=$DB_ADMIN_USER"
+      echo "password=$(cat admin-password)"
+      echo "ssl-mode=$DB_SSL_MODE"
+      case "$DB_SSL_MODE" in VERIFY_*) echo "ssl-ca=/etc/pki/tls/certs/ca-bundle.crt" ;; esac
+    } > /tmp/admin.cnf
+    for i in $(seq 1 30); do
+      mysql --defaults-extra-file=/tmp/admin.cnf -e 'SELECT 1' >/dev/null 2>&1 && break
+      echo "waiting for MySQL ($i of 30)"; sleep 5
+    done
+    for service in $SERVICES; do
+      password=$(cat "$service-password")
+      # Terraform generates letters and digits only (D-16), so the password is safe inside SQL quotes.
+      case "$password" in ""|*[!A-Za-z0-9]*) echo "$service: the password must be letters and digits only" >&2; exit 1 ;; esac
+      mysql --defaults-extra-file=/tmp/admin.cnf <<SQL
+    CREATE USER IF NOT EXISTS '$service'@'%' IDENTIFIED BY '$password';
+    ALTER USER '$service'@'%' IDENTIFIED BY '$password';
+    GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX ON \`$service\`.* TO '$service'@'%';
+    SQL
+      echo "$service: user ready"
+    done
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: db-setup
+  labels:
+    {{- include "nerdy.labels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+    {{- with include "nerdy.identityAnnotations" $ctx }}
+    {{- . | nindent 4 }}
+    {{- end }}
+automountServiceAccountToken: false
+{{- if eq .Values.secrets.provider "azureKeyVault" }}
+---
+{{- $files := dict "admin-password" "mysql-admin-password" }}
+{{- range $service, $_ := .Values.services }}
+{{- $_ := set $files (printf "%s-password" $service) (printf "mysql-%s-password" $service) }}
+{{- end }}
+{{- $spc := include "nerdy.secretProviderClass" (dict "root" $ "name" "db-setup" "files" $files) | fromYaml }}
+{{- $_ := set $spc.metadata "annotations" (dict
+     "helm.sh/hook" "pre-install,pre-upgrade"
+     "helm.sh/hook-weight" "-10"
+     "helm.sh/hook-delete-policy" "before-hook-creation") }}
+# The admin password and the four service passwords (D-25). A hook, so it exists before the Job.
+{{ toYaml $spc }}
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-setup
+  labels:
+    {{- include "nerdy.labels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "nerdy.selectorLabels" $ctx | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    {{- include "nerdy.dnsEgress" . | nindent 4 }}
+    - to:
+        {{- toYaml .Values.networkPolicy.database | nindent 8 }}
+      ports:
+        - { protocol: TCP, port: {{ .Values.database.port }} }
+{{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-setup
+  labels:
+    {{- include "nerdy.labels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    # The finished Job stays until the next release, so its log can be read.
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        {{- include "nerdy.labels" $ctx | nindent 8 }}
+        {{- with include "nerdy.identityLabels" $ctx }}
+        {{- . | nindent 8 }}
+        {{- end }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: db-setup
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # 999 is the "mysql" user in the MySQL image.
+        {{- include "nerdy.podSecurity" (dict "uid" 999) | nindent 8 }}
+      containers:
+        - name: db-setup
+          image: {{ .Values.dbSetup.image }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "/scripts/setup.sh"]
+          env:
+            - { name: DB_HOST, value: {{ required "database.host is required" .Values.database.host | quote }} }
+            - { name: DB_PORT, value: {{ .Values.database.port | quote }} }
+            - { name: DB_ADMIN_USER, value: {{ required "dbSetup.adminUser is required" .Values.dbSetup.adminUser | quote }} }
+            - { name: DB_SSL_MODE, value: {{ .Values.dbSetup.sslMode | quote }} }
+            - { name: SERVICES, value: {{ keys .Values.services | sortAlpha | join " " | quote }} }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext:
+            {{- include "nerdy.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: secrets, mountPath: /run/secrets/db-setup, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: scripts
+          configMap:
+            name: db-setup
+        {{- include "nerdy.secretsVolume" $ctx | nindent 8 }}
+        - name: tmp
+          emptyDir: {}
+{{- end }}

@@ -1,0 +1,26 @@
+# Azure dev. helm/deploy-azure-dev.sh adds what changes with every rebuild, from terraform output:
+# the registry and image tag, the MySQL host and admin login, the MySQL image in ACR,
+# the Key Vault, the tenant and the client ID of each workload's identity. Nothing here is secret.
+
+database:
+  sslMode: VerifyFull  # checks the Azure MySQL certificate and host name
+  # The services may not reach the internet, so the online revocation check would hang until the
+  # connection times out (docs/17, D-27).
+  checkCertificateRevocation: false
+
+dbSetup:
+  sslMode: VERIFY_IDENTITY
+
+secrets:
+  provider: azureKeyVault
+
+networkPolicy:
+  apiClients:
+    # The in-cluster journey test (tests/smoke/cluster-journey.sh). The ingress controller comes later.
+    - podSelector:
+        matchLabels:
+          nerdy-logistics.io/api-client: "true"
+  database:
+    # The MySQL subnet in infrastructure/environments/dev/azure/main.tf.
+    - ipBlock:
+        cidr: 10.10.8.0/24

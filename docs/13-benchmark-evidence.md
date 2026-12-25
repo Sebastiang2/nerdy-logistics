@@ -24,6 +24,8 @@ Compare a candidate to the recorded baseline under the same load and environment
 | Private data and secrets | MySQL unreachable from outside, TLS required, passwords only in Key Vault | Passed 2026-12-23: tests/smoke/azure-data-smoke.sh, 16 of 16 (docs/17 results). The services' own database logins are not tested yet (O-10) |
 | Event flow | Trace and database records for one test booking | Local: passed 2026-12-23 with parcel bookings (docs/17 results). Azure: pending |
 | Duplicate safety | Replay same event and verify one booking | Local: passed 2026-12-23 with parcel bookings (docs/17 results). Azure: pending |
+| Automated checks | CI runs that block on failed tests, invalid Terraform, misconfigurations, vulnerable images or committed secrets | Local: passed 2026-12-25, each gate also shown to fail on a bad input (docs/17 results, D-20). A false pass found and fixed in the test scripts: a negated `grep -q` under pipefail (docs/17 results). GitHub run: pending |
+| Kubernetes deployment | The docs/06 checks: ready pods, restart recovery, readiness removing a pod from its Service, network policies, no credentials in Helm values | kind: passed 2026-12-25, 21 of 21 on a new cluster and again on upgrade, with the journeys run from a pod inside the cluster (tests/kind/kind-journey.sh, D-22 to D-24). Azure variant of the charts: 13 of 13 render checks and a server-side dry run passed (tests/helm/render-azure.sh, D-25). AKS: passed 2026-12-25, 15 of 15 (helm/deploy-azure-dev.sh, D-26, D-27): workloads ready, passwords only from Key Vault as each workload's own identity, and the four journeys from inside the cluster. Not yet run in AKS: restart, readiness and network policy probes |
 | Scaling | KEDA queue load and replica count | Pending |
 | Recovery | Failover timeline and last recovered transaction | Pending |
 | Monitoring | Triggered alert and linked runbook | Pending |
@@ -32,4 +34,4 @@ Compare a candidate to the recorded baseline under the same load and environment
 | Performance | Baseline and stress results | Pending |
 | AI use | Screenshots and verification notes | Pending |
 
-Use student-identifiable resource naming or user context in screenshots. Redact secrets and personal data. Add report page numbers and evidence IDs to the final map. Record which capabilities are proposed and which were demonstrated.
+No screenshots have been taken yet (O-12). Every status above rests on command output recorded in docs/17 and still needs a screenshot. Use student-identifiable resource naming or user context in screenshots. Redact secrets and personal data. Add report page numbers and evidence IDs to the final map. Record which capabilities are proposed and which were demonstrated.

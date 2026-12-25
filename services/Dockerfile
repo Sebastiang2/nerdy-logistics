@@ -1,11 +1,15 @@
 # One build for all four services; pick one with --target payment|booking|shipment|tracking.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# The build runs on the builder's own CPU and produces portable .NET output, which runs on any CPU.
+# So an Apple silicon Mac can build the amd64 images that AKS needs (--platform linux/amd64)
+# without emulation: only the runtime stage is amd64, and it only copies files.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY services/ services/
 RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
     for s in Payment Booking Shipment Tracking; do \
-      dotnet publish "services/$s/$s.csproj" -c Release -o "/out/$s" -p:RestoreLockedMode=true || exit 1; \
+      dotnet publish "services/$s/$s.csproj" -c Release -o "/out/$s" \
+        -p:RestoreLockedMode=true -p:UseAppHost=false || exit 1; \
     done
 
 # Chiseled image: no shell or package manager, runs as a non-root user.

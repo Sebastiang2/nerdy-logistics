@@ -1,0 +1,77 @@
+# Shared by every environment. An environment file sets the rest:
+# tests/kind/nerdy-logistics.values.yaml for kind, and helm/values/dev-azure/ with the values
+# helm/deploy-azure-dev.sh generates from terraform output for Azure dev.
+# Never put a password here (docs/06). Passwords arrive as files, see "secrets".
+
+image:
+  # Registry and path, such as <registry>.azurecr.io/nerdy-logistics. Each service adds /<name>.
+  repository: ""
+  tag: ""  # required, and the same for all four services
+  pullPolicy: IfNotPresent
+
+database:
+  host: ""  # required
+  port: 3306
+  # Required encrypts. VerifyFull also checks the server certificate and host name (Azure).
+  sslMode: VerifyFull
+  # With VerifyFull the driver also asks the certificate authority online whether the server
+  # certificate was revoked. That needs web access, which the network policy may not allow (D-27).
+  # false skips only that question: the certificate chain and host name are still checked.
+  checkCertificateRevocation: true
+
+messaging:
+  host: rabbitmq
+  port: 5672
+  user: nerdy
+
+secrets:
+  # Each service gets the files Database__Password and Messaging__Password (ConnectionSettings.cs),
+  # and db-setup gets admin-password and <service>-password.
+  # kubernetes: from the existing Secrets <service>-secrets and db-setup-secrets (local tests).
+  # azureKeyVault: the Key Vault CSI driver writes them, signed in as the workload's own identity (D-25).
+  provider: kubernetes
+  azureKeyVault:
+    name: ""      # the vault
+    tenantId: ""
+    # Client ID of each workload's identity: payment, booking, shipment, tracking and db-setup.
+    clientIds: {}
+
+telemetry:
+  otlpEndpoint: ""  # empty: traces are not exported
+
+# Every service gets these unless it sets its own.
+defaults:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+services:
+  payment: {}
+  booking: {}
+  shipment: {}
+  tracking: {}
+
+# Creates or updates each service's MySQL user before every install and upgrade (O-10).
+# It logs in as the admin and runs inside the cluster, because the server has no public address.
+dbSetup:
+  enabled: true
+  image: mysql:8.4.13@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+  adminUser: ""  # required
+  # REQUIRED encrypts. VERIFY_IDENTITY also checks the server certificate and host name (Azure).
+  sslMode: VERIFY_IDENTITY
+
+networkPolicy:
+  enabled: true
+  # Pods that may call the service APIs on port 8080, such as the ingress controller.
+  apiClients: []
+  # Where the services may connect for the broker and the database.
+  broker:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: rabbitmq
+  database: []  # required: the MySQL pods, or the MySQL subnet as an ipBlock in Azure

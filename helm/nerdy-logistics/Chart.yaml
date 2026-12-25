@@ -1,0 +1,6 @@
+apiVersion: v2
+name: nerdy-logistics
+description: The four Nerdy Logistics services (Payment, Booking, Shipment and Tracking) and the job that creates their database users.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

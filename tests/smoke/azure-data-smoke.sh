@@ -17,9 +17,10 @@ az mysql flexible-server show -g "$RG" -n "$SERVER" \
   --query '{state:state,version:version,sku:sku.name,storageGb:storage.storageSizeGb,backupDays:backup.backupRetentionDays,publicAccess:network.publicNetworkAccess}' -o json
 check "Public network access is disabled" "[ \"\$(az mysql flexible-server show -g $RG -n $SERVER --query network.publicNetworkAccess -o tsv)\" = Disabled ]"
 check "TLS is required" "[ \"\$(az mysql flexible-server parameter show -g $RG -s $SERVER -n require_secure_transport --query value -o tsv)\" = ON ]"
+# shellcheck disable=SC2034 # read by the eval inside check
 DBS=$(az mysql flexible-server db list -g "$RG" -s "$SERVER" --query '[].name' -o tsv)
-for s in $SERVICES; do check "Database $s exists" "echo \"\$DBS\" | grep -qx $s"; done
-check "Host has no public IP address" "! dig +short $HOST | grep -qE '^[0-9.]+\$'"
+for s in $SERVICES; do check "Database $s exists" "grep -qx $s <<< \"\$DBS\""; done
+check "Host has no public IP address" "ips=\$(dig +short $HOST) && ! grep -qE '^[0-9.]+\$' <<< \"\$ips\""
 check "Port 3306 cannot be reached from this computer" "! nc -z -G 5 $HOST 3306"
 
 echo "== Key Vault, from this computer"
@@ -85,9 +86,9 @@ OUT=$(az aks command invoke -g "$RG" -n "$AKS" --file "$WORK/data-smoke.yaml" -o
   kubectl delete namespace smoke-data --wait=false >/dev/null && echo "test namespace removed"')
 LOGS=$(echo "$OUT" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("logs",""))')
 echo "$LOGS"
-check "Host resolves to a private address in the MySQL subnet" "echo \"\$LOGS\" | grep -qE 'SMOKE: resolves to 10\\.10\\.8\\.'"
-check "Server answers over TLS" "echo \"\$LOGS\" | grep -q 'SMOKE: tls-REQUIRED ERROR 1045'"
-check "Server certificate and name are valid" "echo \"\$LOGS\" | grep -q 'SMOKE: tls-VERIFY_IDENTITY ERROR 1045'"
+check "Host resolves to a private address in the MySQL subnet" "grep -qE 'SMOKE: resolves to 10\\.10\\.8\\.' <<< \"\$LOGS\""
+check "Server answers over TLS" "grep -q 'SMOKE: tls-REQUIRED ERROR 1045' <<< \"\$LOGS\""
+check "Server certificate and name are valid" "grep -q 'SMOKE: tls-VERIFY_IDENTITY ERROR 1045' <<< \"\$LOGS\""
 
 echo "== $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

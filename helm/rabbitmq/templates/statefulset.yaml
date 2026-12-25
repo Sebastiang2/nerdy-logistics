@@ -1,0 +1,121 @@
+{{- $azure := eq .Values.secrets.provider "azureKeyVault" }}
+{{- if not (or $azure (eq .Values.secrets.provider "kubernetes")) }}
+{{- fail (printf "secrets.provider must be kubernetes or azureKeyVault, not %q" .Values.secrets.provider) }}
+{{- end }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "rabbitmq.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ .Release.Name }}-headless
+  replicas: 1
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "rabbitmq.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "rabbitmq.labels" . | nindent 8 }}
+        {{- if $azure }}
+        azure.workload.identity/use: "true"
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rabbitmq
+          image: {{ include "rabbitmq.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # The password is read from its file at start, so it never appears in the pod spec.
+          command: ["/bin/sh", "-c"]
+          args:
+            - 'RABBITMQ_DEFAULT_PASS="$(cat /run/secrets/rabbitmq/password)" exec docker-entrypoint.sh rabbitmq-server'
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              value: {{ .Values.user | quote }}
+          ports:
+            - { name: amqp, containerPort: 5672 }
+            - { name: management, containerPort: 15672 }
+          startupProbe:
+            tcpSocket: { port: amqp }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            tcpSocket: { port: amqp }
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            periodSeconds: 30
+            timeoutSeconds: 20
+            failureThreshold: 4
+          resources:
+            requests:
+              {{- toYaml .Values.resources.requests | nindent 14 }}
+            limits:
+              {{- toYaml .Values.resources.limits | nindent 14 }}
+              memory: {{ .Values.memoryMiB }}Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/rabbitmq }
+            # Mounting over conf.d hides the image's defaults, so only 10-nerdy.conf applies.
+            - { name: conf-d, mountPath: /etc/rabbitmq/conf.d, readOnly: true }
+            - { name: plugins, mountPath: /etc/rabbitmq/enabled_plugins, subPath: enabled_plugins, readOnly: true }
+            - { name: secrets, mountPath: /run/secrets/rabbitmq, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: conf-d
+          configMap:
+            name: {{ .Release.Name }}-config
+            items:
+              - { key: 10-nerdy.conf, path: 10-nerdy.conf }
+        - name: plugins
+          configMap:
+            name: {{ .Release.Name }}-config
+            items:
+              - { key: enabled_plugins, path: enabled_plugins }
+        - name: secrets
+          {{- if $azure }}
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: {{ .Release.Name }}
+          {{- else }}
+          secret:
+            secretName: {{ .Release.Name }}-secrets
+            defaultMode: 0440
+          {{- end }}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "rabbitmq.selectorLabels" . | nindent 10 }}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}
