@@ -54,10 +54,15 @@ resource "azurerm_storage_account" "state" {
   default_to_oauth_authentication = true
   allow_nested_items_to_be_public = false
 
-  network_rules {
-    default_action = "Deny"
-    bypass         = ["AzureServices"]
-    ip_rules       = var.admin_ips
+  # With no admin IPs listed, any network may try, but only an Entra ID login with a role gets in (docs/17, D-19).
+  # The block is left out in that case: Azure reports "allow all" as no rules, which would otherwise show as a change in every plan.
+  dynamic "network_rules" {
+    for_each = length(var.admin_ips) > 0 ? [var.admin_ips] : []
+    content {
+      default_action = "Deny"
+      bypass         = ["AzureServices"]
+      ip_rules       = network_rules.value
+    }
   }
 
   blob_properties {

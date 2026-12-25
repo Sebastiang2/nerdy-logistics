@@ -25,3 +25,9 @@ variable "node_vm_size" {
   type        = string
   default     = "Standard_L2s_v4"
 }
+
+variable "admin_ips" {
+  description = "Public IPv4 addresses that may reach Key Vault. Empty means any network, with Entra ID and roles as the only barrier."
+  type        = list(string)
+  default     = []
+}

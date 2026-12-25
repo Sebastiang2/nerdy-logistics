@@ -25,12 +25,16 @@ variable "storage_account_name" {
 }
 
 variable "admin_ips" {
-  description = "Public IPv4 addresses that may reach the state. Plain addresses, without /32."
+  description = <<-EOT
+    Public IPv4 addresses that may reach the state, as plain addresses without /32.
+    Empty means any network: an Entra ID login with a role on the account is then the only barrier.
+  EOT
   type        = list(string)
+  default     = []
 
   validation {
-    condition     = length(var.admin_ips) > 0 && alltrue([for ip in var.admin_ips : can(cidrhost("${ip}/32", 0))])
-    error_message = "Give at least one plain IPv4 address."
+    condition     = alltrue([for ip in var.admin_ips : can(cidrhost("${ip}/32", 0))])
+    error_message = "Use plain IPv4 addresses."
   }
 }
 

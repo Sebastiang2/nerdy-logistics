@@ -38,6 +38,14 @@ resource "azurerm_mysql_flexible_server" "this" {
   }
 }
 
+# On by default in Azure. Set here so a change in the portal shows up as drift.
+resource "azurerm_mysql_flexible_server_configuration" "require_tls" {
+  name                = "require_secure_transport"
+  resource_group_name = var.resource_group_name
+  server_name         = azurerm_mysql_flexible_server.this.name
+  value               = "ON"
+}
+
 # Each service owns one database.
 resource "azurerm_mysql_flexible_database" "this" {
   for_each            = toset(var.databases)

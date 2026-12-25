@@ -44,7 +44,7 @@ variable "administrator_password" {
 }
 
 variable "administrator_password_version" {
-  description = "Increase to send a new password."
+  description = "Increase to send a new password. Keep it equal to the rotation number of the secret the password comes from."
   type        = number
 }
 

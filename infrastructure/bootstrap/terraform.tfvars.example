@@ -1,7 +1,7 @@
 # Copy to terraform.tfvars, which Git ignores.
 owner                = "your-student-id"
 storage_account_name = "stnerdytfstate001"
-admin_ips            = ["203.0.113.10"]
+admin_ips            = [] # Empty: any network, Entra ID only. Or list your IPv4 address, e.g. ["203.0.113.10"].
 monthly_budget       = 350 # NOK on this subscription
 budget_start_date    = "2026-12-01T00:00:00Z"
 subscription_id = "00000000-0000-0000-0000-000000000000"

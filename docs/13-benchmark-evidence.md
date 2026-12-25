@@ -20,7 +20,8 @@ Compare a candidate to the recorded baseline under the same load and environment
 
 | Claim | Evidence to collect | Status |
 | --- | --- | --- |
-| Reproducible infrastructure | Terraform plan and apply with resource names | Pending |
+| Reproducible infrastructure | Terraform plan and apply with resource names | Partly: state storage, then the dev network, AKS, Key Vault and MySQL, each applied from a reviewed plan and followed by a no-change plan (docs/17 results, last on 2026-12-23). Dev was rebuilt from nothing on 2026-12-23. Staging, prod and AWS not applied |
+| Private data and secrets | MySQL unreachable from outside, TLS required, passwords only in Key Vault | Passed 2026-12-23: tests/smoke/azure-data-smoke.sh, 16 of 16 (docs/17 results). The services' own database logins are not tested yet (O-10) |
 | Event flow | Trace and database records for one test booking | Local: passed 2026-12-23 with parcel bookings (docs/17 results). Azure: pending |
 | Duplicate safety | Replay same event and verify one booking | Local: passed 2026-12-23 with parcel bookings (docs/17 results). Azure: pending |
 | Scaling | KEDA queue load and replica count | Pending |

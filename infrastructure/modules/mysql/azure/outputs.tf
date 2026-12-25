@@ -1,5 +1,14 @@
+output "server_name" {
+  value = azurerm_mysql_flexible_server.this.name
+}
+
 output "host" {
-  value = azurerm_mysql_flexible_server.this.fqdn
+  description = "Resolves to a private address, and only inside the linked VNet."
+  value       = azurerm_mysql_flexible_server.this.fqdn
+}
+
+output "administrator_login" {
+  value = azurerm_mysql_flexible_server.this.administrator_login
 }
 
 output "database_names" {

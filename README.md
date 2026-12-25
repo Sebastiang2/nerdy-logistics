@@ -76,16 +76,17 @@ dotnet test --project tests/IntegrationTests/IntegrationTests.csproj  # docs/16 
 
 ## Run in Azure (dev)
 
-Check that `az account show` names the project subscription, then:
+Copy `terraform.tfvars.example` to `terraform.tfvars` in `infrastructure/environments/dev/azure` and fill it in. With `admin_ips = []` Terraform works from any network, and your Entra ID login is what lets you in. List your IPv4 address there to lock Key Vault to it. Check that `az account show` names the project subscription, then:
 
 ```bash
 cd infrastructure/environments/dev/azure
-terraform apply                        # network, AKS and registry, about 10 minutes
-../../../../tests/smoke/aks-smoke.sh   # checks the cluster
-terraform destroy                      # always at the end of a session
+terraform apply                          # network, AKS, registry, Key Vault and MySQL, 15 minutes
+../../../../tests/smoke/aks-smoke.sh     # checks the cluster
+../../../../tests/smoke/azure-data-smoke.sh  # checks Key Vault and MySQL
+terraform destroy                        # always at the end of a session
 ```
 
-AKS costs about 2.80 NOK an hour while it exists. See docs/17-decision-log.md for decisions and test results.
+While it exists, dev costs about 3.10 NOK an hour: AKS about 2.80 and MySQL about 0.26. Terraform generates the database passwords and keeps them only in Key Vault, never in the state. See docs/17-decision-log.md for decisions and test results.
 
 ## Scope of this handoff
 
