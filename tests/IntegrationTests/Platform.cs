@@ -184,6 +184,13 @@ public sealed class Platform : IAsyncLifetime
         return (await connection.ExecuteScalarAsync<T>(sql, args))!;
     }
 
+    /// <summary>Reads the customer database, to check what is really stored about a person.</summary>
+    public async Task<T> CustomerScalarAsync<T>(string sql, object? args = null)
+    {
+        await using var connection = new MySqlConnection(ConnectionString("customer", "web"));
+        return (await connection.ExecuteScalarAsync<T>(sql, args))!;
+    }
+
     public async Task<uint> QueueDepthAsync(string queue)
     {
         await using var connection = await Broker.CreateConnectionAsync();

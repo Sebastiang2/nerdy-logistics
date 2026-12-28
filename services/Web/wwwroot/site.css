@@ -18,3 +18,8 @@ section { padding: 1rem; border: 1px solid var(--line); border-radius: .375rem; 
 section h2 { margin-top: 0; }
 .history { padding-left: 1.25rem; }
 .history time { margin-right: .5rem; font-variant-numeric: tabular-nums; }
+nav form { margin: 0; }
+button.link { padding: 0; border: 0; background: none; color: var(--accent); font-weight: 400; text-decoration: underline; }
+.error { color: #b00020; }
+.error ul { margin: 0; padding: 0; list-style: none; }
+.field-validation-valid, .validation-summary-valid { display: none; }

@@ -11,6 +11,19 @@
         <a class="brand" href="/">Nerdy Logistics</a>
         <nav aria-label="Hovedmeny">
             <a href="/spor">Spor pakke</a>
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <span>@User.Identity.Name</span>
+                <form method="post" action="/logg-ut">
+                    @Html.AntiForgeryToken()
+                    <button class="link">Logg ut</button>
+                </form>
+            }
+            else
+            {
+                <a href="/logg-inn">Logg inn</a>
+                <a href="/ny-konto">Ny konto</a>
+            }
         </nav>
     </header>
     <main>
