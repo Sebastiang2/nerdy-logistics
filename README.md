@@ -129,6 +129,8 @@ terraform destroy                        # always at the end of a session
 3. Writes the values that come from `terraform output`: the registry, the MySQL host, the vault, the tenant and the client IDs. None of them is secret.
 4. Runs `helm/aks-install.sh` inside the cluster through `az aks command invoke`, because the API is private. That script installs both charts, waits for db-setup and the rollouts, and runs 15 checks. These include that the namespace holds no Kubernetes Secret apart from Helm's own records, that each of the six workloads has its own identity, that Key Vault mounted the passwords, and the four journeys.
 
+A deploy that cannot succeed stops within 5 minutes and prints which pod failed, why, the recent events and the end of its log (D-33). `tests/kind/deploy-failure.sh` breaks a deploy in the kind cluster on purpose and checks that. It runs after `kind-journey.sh` and takes about 3 minutes.
+
 No password passes through the script. The first full run in Azure passed 15 of 15 in about 2 minutes (docs/17). With the app running, the single node has room for one `az aks command invoke` at a time, so do not use Run command in the portal while the script runs. In Azure the services skip only the online certificate revocation check, because they have no internet access. The certificate chain and host name are still checked (D-27).
 
 While it exists, dev costs about 3.10 NOK an hour: AKS about 2.80 and MySQL about 0.26. Terraform generates the database and RabbitMQ passwords and keeps them only in Key Vault, never in the state. Each workload in the cluster gets its own Azure identity, which may read only its own passwords (D-25). These identities cost nothing. See docs/17-decision-log.md for decisions and test results.

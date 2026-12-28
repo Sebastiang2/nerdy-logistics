@@ -4,6 +4,7 @@ name: nerdy-logistics
 
 x-service: &service
   restart: unless-stopped
+  init: true  # a crashed .NET process cannot end itself as process 1 (docs/17)
   depends_on:
     mysql:
       condition: service_healthy
@@ -82,6 +83,7 @@ services:
   web:
     build: { context: ., dockerfile: services/Dockerfile, target: web }
     restart: unless-stopped
+    init: true
     depends_on:
       mysql:
         condition: service_healthy

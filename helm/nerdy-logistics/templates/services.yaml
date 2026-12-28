@@ -63,6 +63,9 @@ spec:
       serviceAccountName: {{ $name }}
       automountServiceAccountToken: false
       enableServiceLinks: false
+      # Keeps .NET from being process 1. Linux does not let SIGABRT, which ends a crashed .NET process,
+      # stop process 1, so a crashed service would hang at full CPU until a probe gave up (docs/17).
+      shareProcessNamespace: true
       securityContext:
         # 1654 is the "app" user in the .NET chiseled images.
         {{- include "nerdy.podSecurity" (dict "uid" 1654) | nindent 8 }}

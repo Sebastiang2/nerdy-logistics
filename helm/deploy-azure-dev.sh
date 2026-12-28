@@ -118,17 +118,19 @@ ID=$(sed -n 's/^command id: \([0-9a-f]*\),.*/\1/p' <<< "$START")
 echo "command id $ID (az aks command result -g $RG -n $AKS -i $ID)"
 # While the command runs, az may answer with something other than JSON; that counts as "not done".
 state() { python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("provisioningState"))' <<< "$RESULT" 2>/dev/null; }
-for _ in $(seq 1 120); do  # up to 40 minutes
+# The deploy itself stops after 5 minutes (helm/aks-install.sh); the rest is the checks and journeys.
+END=$((SECONDS+900)); RESULT=""
+while [ "$SECONDS" -lt "$END" ]; do
   RESULT=$(az aks command result -g "$RG" -n "$AKS" -i "$ID" -o json 2>/dev/null || true)
   case "$(state)" in Succeeded|Failed) break ;; esac
-  sleep 20
+  sleep 10
 done
 python3 -I -c '
 import json, sys
 try:
     d = json.load(sys.stdin)
 except ValueError:
-    print("FAIL  no result for the command after 40 minutes", file=sys.stderr); sys.exit(1)
+    print("FAIL  no result for the command after 15 minutes", file=sys.stderr); sys.exit(1)
 print(d.get("logs") or "")
 ok = d.get("provisioningState") == "Succeeded" and d.get("exitCode") == 0
 if not ok:
