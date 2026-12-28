@@ -136,6 +136,7 @@ public sealed class Platform : IAsyncLifetime
     public async Task StopAsync(string service)
     {
         await _hosts[service].DisposeAsync();
+        _handlers[service] = () => throw new HttpRequestException($"{service} is stopped"); // what a caller sees over the network
         _hosts.Remove(service);
     }
 

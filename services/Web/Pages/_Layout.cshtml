@@ -15,6 +15,7 @@
             <a href="/spor">Spor pakke</a>
             @if (User.Identity?.IsAuthenticated == true)
             {
+                <a href="/mine-pakker">Mine pakker</a>
                 <span>@User.Identity.Name</span>
                 <form method="post" action="/logg-ut">
                     @Html.AntiForgeryToken()

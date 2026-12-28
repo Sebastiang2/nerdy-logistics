@@ -16,12 +16,18 @@ public enum ReceiptState { Declined, Waiting, Sent, Refunding, Refunded }
 /// <summary>Where a payment has come in the event flow, as seen by the customer.</summary>
 public sealed record Receipt(ReceiptState State, string? ConsignmentNumber = null, string? FailureReason = null);
 
+/// <summary>One line in "my parcels". Without a number, the parcel was refunded or its shipment is not made yet.</summary>
+public sealed record MyParcel(
+    string Type, string SenderPostcode, string RecipientPostcode, decimal WeightKg, DateTime CreatedAt, string? FailureReason, string? ConsignmentNumber);
+
 /// <summary>The customer page's calls to the four services. They stay private: only this page is public (D-30).</summary>
 public sealed partial class Logistics(IHttpClientFactory clients)
 {
     private sealed record Payment(string PaymentReference, string CustomerReference, string Status);
-    private sealed record Booking(string BookingId, string Status, string? FailureReason);
-    private sealed record Shipment(string ConsignmentNumber);
+    private sealed record Booking(
+        string BookingId, string BookingType, string SenderPostcode, string RecipientPostcode, decimal WeightKg,
+        string Status, string? FailureReason, DateTime CreatedAt);
+    private sealed record Shipment(string BookingId, string ConsignmentNumber);
 
     /// <summary>The same price for every parcel, in øre. Synthetic business rule. The browser never sends a price.</summary>
     public const int PriceMinor = 12900;
@@ -77,12 +83,36 @@ public sealed partial class Logistics(IHttpClientFactory clients)
             var shipment = await GetAsync<Shipment>("shipment", $"/shipments?bookingId={booking.BookingId}", ct);
             return shipment is null ? new(ReceiptState.Waiting) : new(ReceiptState.Sent, shipment.ConsignmentNumber);
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (IsDown(e, ct))
         {
             // The money is taken and the event is stored, so a service that is down only means a longer wait.
             return new(ReceiptState.Waiting);
         }
     }
+
+    /// <summary>The customer's newest parcels. Shipment only adds the numbers, so the list also works while it is down.</summary>
+    public async Task<IReadOnlyList<MyParcel>> MyParcelsAsync(string customerId, CancellationToken ct)
+    {
+        var bookings = (await GetAsync<List<Booking>>("booking", $"/customers/{customerId}/bookings", ct))!;
+        var numbers = new Dictionary<string, string>();
+        var confirmed = bookings.Where(b => b.Status == "Confirmed").Select(b => $"bookingId={b.BookingId}").ToList();
+        if (confirmed.Count > 0)
+        {
+            try
+            {
+                var shipments = await GetAsync<List<Shipment>>("shipment", $"/shipments/by-bookings?{string.Join('&', confirmed)}", ct);
+                numbers = shipments!.ToDictionary(s => s.BookingId, s => s.ConsignmentNumber);
+            }
+            catch (Exception e) when (IsDown(e, ct))
+            {
+            }
+        }
+        return [.. bookings.Select(b => new MyParcel(b.BookingType, b.SenderPostcode, b.RecipientPostcode, b.WeightKg, b.CreatedAt,
+            b.FailureReason, numbers.GetValueOrDefault(b.BookingId)))];
+    }
+
+    private static bool IsDown(Exception e, CancellationToken ct) =>
+        e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested;
 
     public Task<TrackedParcel?> TrackAsync(string consignmentNumber, CancellationToken ct) =>
         GetAsync<TrackedParcel>("tracking", $"/tracking/{consignmentNumber}", ct);

@@ -24,6 +24,14 @@ app.MapGet("/bookings/{bookingId}", (string bookingId, MySqlDataSource db, Cance
 app.MapGet("/bookings", (string paymentReference, MySqlDataSource db, CancellationToken ct) =>
     FindAsync(db, $"{SelectBooking} WHERE payment_reference = @key", paymentReference, ct));
 
+// "My parcels" on the customer page: the customer's 20 newest bookings.
+app.MapGet("/customers/{customerReference}/bookings", async (string customerReference, MySqlDataSource db, CancellationToken ct) =>
+{
+    await using var connection = await db.OpenConnectionAsync(ct);
+    return await connection.QueryAsync<BookingView>(
+        $"{SelectBooking} WHERE customer_reference = @customerReference ORDER BY created_at DESC, booking_id DESC LIMIT 20", new { customerReference });
+});
+
 await app.RunServiceAsync(typeof(BookParcel).Assembly);
 
 static async Task<IResult> FindAsync(MySqlDataSource db, string sql, string key, CancellationToken ct)
