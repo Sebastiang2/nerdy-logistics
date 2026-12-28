@@ -11,7 +11,7 @@ public sealed record TrackedParcel(string ConsignmentNumber, string Status, IRea
 /// <summary>One parcel, as the customer entered it. The payment is simulated, so the customer also picks its outcome.</summary>
 public sealed record Parcel(string Type, string SenderPostcode, string RecipientPostcode, decimal WeightKg, string Outcome);
 
-public enum ReceiptState { Declined, Waiting, Sent, Refunding, Refunded }
+public enum ReceiptState { Unavailable, Declined, Waiting, Sent, Refunding, Refunded }
 
 /// <summary>Where a payment has come in the event flow, as seen by the customer.</summary>
 public sealed record Receipt(ReceiptState State, string? ConsignmentNumber = null, string? FailureReason = null);
@@ -21,7 +21,7 @@ public sealed record MyParcel(
     string Type, string SenderPostcode, string RecipientPostcode, decimal WeightKg, DateTime CreatedAt, string? FailureReason, string? ConsignmentNumber);
 
 /// <summary>The customer page's calls to the four services. They stay private: only this page is public (D-30).</summary>
-public sealed partial class Logistics(IHttpClientFactory clients)
+public sealed partial class Logistics(IHttpClientFactory clients, ILogger<Logistics> logger)
 {
     private sealed record Payment(string PaymentReference, string CustomerReference, string Status);
     private sealed record Booking(
@@ -71,11 +71,12 @@ public sealed partial class Logistics(IHttpClientFactory clients)
     /// <summary>Null when the payment does not exist or belongs to someone else.</summary>
     public async Task<Receipt?> ReceiptAsync(string customerId, string paymentReference, CancellationToken ct)
     {
-        var payment = await GetAsync<Payment>("payment", $"/payments/{paymentReference}", ct);
-        if (payment?.CustomerReference != customerId) return null;
-        if (payment.Status == "Failed") return new(ReceiptState.Declined);
+        Payment? payment = null;
         try
         {
+            payment = await GetAsync<Payment>("payment", $"/payments/{paymentReference}", ct);
+            if (payment?.CustomerReference != customerId) return null;
+            if (payment.Status == "Failed") return new(ReceiptState.Declined);
             var booking = await GetAsync<Booking>("booking", $"/bookings?paymentReference={paymentReference}", ct);
             if (booking is null) return new(ReceiptState.Waiting);
             if (booking.Status == "Failed")
@@ -85,8 +86,9 @@ public sealed partial class Logistics(IHttpClientFactory clients)
         }
         catch (Exception e) when (IsDown(e, ct))
         {
-            // The money is taken and the event is stored, so a service that is down only means a longer wait.
-            return new(ReceiptState.Waiting);
+            logger.LogWarning(e, "A service is down, so receipt {PaymentReference} is not complete", paymentReference);
+            // Once the money is taken the event is stored, so a service that is down only means a longer wait.
+            return new(payment is null ? ReceiptState.Unavailable : ReceiptState.Waiting);
         }
     }
 
@@ -105,6 +107,7 @@ public sealed partial class Logistics(IHttpClientFactory clients)
             }
             catch (Exception e) when (IsDown(e, ct))
             {
+                logger.LogWarning(e, "Shipment is down, so parcels are listed without their numbers");
             }
         }
         return [.. bookings.Select(b => new MyParcel(b.BookingType, b.SenderPostcode, b.RecipientPostcode, b.WeightKg, b.CreatedAt,

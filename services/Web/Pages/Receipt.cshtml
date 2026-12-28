@@ -4,7 +4,7 @@
     ViewData["Title"] = "Kvittering";
     var receipt = Model.Receipt;
 }
-@if (receipt.State is ReceiptState.Waiting or ReceiptState.Refunding)
+@if (receipt.State is ReceiptState.Unavailable or ReceiptState.Waiting or ReceiptState.Refunding)
 {
     @section Head { <meta http-equiv="refresh" content="2"> }
 }
@@ -12,6 +12,9 @@
 <div class="notice" role="status">
     @switch (receipt.State)
     {
+        case ReceiptState.Unavailable:
+            <p>Vi får ikke hentet kvitteringen akkurat nå. Siden prøver igjen av seg selv.</p>
+            break;
         case ReceiptState.Declined:
             <p>Betalingen ble avvist. Ingenting er sendt, og du er ikke belastet.</p>
             break;

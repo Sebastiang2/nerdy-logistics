@@ -63,8 +63,8 @@ Booking refuses a postcode outside the delivery area or a parcel over 35 kg, and
 | --- | --- | --- |
 | Customer page (web) | http://localhost:8080 | `/`, `/spor?nummer=`, `/ny-konto`, `/logg-inn`, `/send`, `/kvittering/{paymentReference}`, `/mine-pakker` and `/min-konto`, in Norwegian. The only part a customer sees (D-30) |
 | Payment | http://localhost:8081 | `POST /payments`, `GET /payments/{paymentReference}` |
-| Booking | http://localhost:8082 | `GET /bookings/{bookingId}`, `GET /bookings?paymentReference=` |
-| Shipment | http://localhost:8083 | `GET /shipments?bookingId=` |
+| Booking | http://localhost:8082 | `GET /bookings/{bookingId}`, `GET /bookings?paymentReference=`, `GET /customers/{customerReference}/bookings` |
+| Shipment | http://localhost:8083 | `GET /shipments?bookingId=`, `GET /shipments/by-bookings?bookingId=` |
 | Tracking | http://localhost:8084 | `GET /tracking/{consignmentNumber}` |
 | RabbitMQ admin | http://localhost:15672 | User `nerdy`, password from `.env` |
 

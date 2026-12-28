@@ -98,10 +98,6 @@ spec:
             - name: Messaging__Uri
               value: "amqp://{{ $.Values.messaging.user }}@{{ $.Values.messaging.host }}:{{ $.Values.messaging.port }}/"
             {{- end }}
-            {{- range $svc.calls }}
-            - name: Services__{{ . }}
-              value: "http://{{ . }}:8080"
-            {{- end }}
             {{- with $.Values.telemetry.otlpEndpoint }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ . | quote }}

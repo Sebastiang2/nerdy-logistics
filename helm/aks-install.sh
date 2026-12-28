@@ -16,10 +16,14 @@ k() { kubectl -n "$NS" "$@"; }
 # Output is captured before grep reads it. "cmd | grep -q" is unsafe with pipefail: grep stops at the
 # first match, cmd may die of SIGPIPE, and a negated check then passes. A failed cmd must fail too.
 # One line per pod: name version ready restarts reason. "-" stands for a value that is not set.
-# The version is the hash that Kubernetes gives each pod template; a Job's pod has none.
+# The version is the hash that Kubernetes gives each pod template; a Job's pod has none. The reason
+# is Terminating for a pod that is on its way out.
 pods() {
-  k get pods "$@" -o go-template='{{range .items}}{{.metadata.name}} {{or (index .metadata.labels "pod-template-hash") (index .metadata.labels "controller-revision-hash") "-"}} {{with .status.containerStatuses}}{{with index . 0}}{{.ready}} {{.restartCount}} {{with .state.waiting}}{{.reason}}{{else}}-{{end}}{{end}}{{else}}false 0 -{{end}}{{"\n"}}{{end}}'
+  # shellcheck disable=SC2016 # $pod belongs to the template, not to bash
+  k get pods "$@" -o go-template='{{range $pod := .items}}{{.metadata.name}} {{or (index .metadata.labels "pod-template-hash") (index .metadata.labels "controller-revision-hash") "-"}} {{with .status.containerStatuses}}{{with index . 0}}{{.ready}} {{.restartCount}} {{if $pod.metadata.deletionTimestamp}}Terminating{{else}}{{with .state.waiting}}{{.reason}}{{else}}-{{end}}{{end}}{{end}}{{else}}false 0 -{{end}}{{"\n"}}{{end}}'
 }
+# Three tries, so that one API call that fails for a moment does not stop a healthy deploy.
+retry() { "$@" || { sleep 2; "$@"; } || { sleep 2; "$@"; }; }
 # The versions this deploy wants running: the newest one of each Deployment and StatefulSet in the release.
 wanted_versions() {
   local label=$1 newest key hash
@@ -47,13 +51,14 @@ diagnose() {  # diagnose [broken]: "broken" leaves out the logs of the pods that
 
 # Installs both charts within DEPLOY_SECONDS in all (D-33). A normal deploy takes a minute or two.
 # Helm does not wait for the pods here, because it would wait out its whole timeout for a pod that
-# can never start. It still waits for the db-setup job, which runs before the services.
+# can never start. It still waits for the db-setup job, which runs before the services: if that job
+# cannot start, the deploy stops when the time is up.
 DEADLINE=${DEPLOY_SECONDS:-300}
 stop_deploy() { echo "FAIL  $1 (after $SECONDS s)"; diagnose broken; echo "== the deploy stopped"; exit 1; }
 seconds_left() { echo $((DEADLINE > SECONDS ? DEADLINE - SECONDS : 1)); }
 install() {  # install RELEASE
   local before name version ready restarts reason
-  before=$(pods -l "app.kubernetes.io/instance=$1") || stop_deploy "could not list the pods"
+  before=$(retry pods -l "app.kubernetes.io/instance=$1") || stop_deploy "could not list the pods"
   # --reset-values: with empty value files, helm would otherwise use the values of the last release again.
   helm upgrade --install "$1" "$1.tgz" -n "$NS" -f "$1.values.yaml" -f "$1.generated.yaml" \
     --reset-values --timeout "$(seconds_left)s" || stop_deploy "$1: helm could not install the chart"
@@ -72,7 +77,7 @@ install() {  # install RELEASE
 # count, so a broken deploy does not block the one that repairs it.
 wait_until_ready() {
   local release=$1 workloads w waiting broken wanted strikes=0 name version ready restarts reason
-  workloads=$(k get deployments,statefulsets -l "app.kubernetes.io/instance=$release" -o name)
+  workloads=$(retry k get deployments,statefulsets -l "app.kubernetes.io/instance=$release" -o name)
   [ -n "$workloads" ] || stop_deploy "$release: found nothing to wait for"
   while :; do
     waiting=""
@@ -85,6 +90,7 @@ wait_until_ready() {
       case "$reason" in
         ImagePullBackOff|ErrImagePull|ErrImageNeverPull|InvalidImageName|CreateContainerError|CreateContainerConfigError|RunContainerError)
           broken="${broken:+$broken, }$name: $reason" ;;
+        Terminating) ;;
         *) [ "$restarts" -lt 2 ] || broken="${broken:+$broken, }$name: crashed $restarts times" ;;
       esac
     done < <(pods -l "app.kubernetes.io/instance=$release")

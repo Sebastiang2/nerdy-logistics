@@ -114,20 +114,21 @@ check "The customer page is replaced and ready again after its pod was deleted" 
 run_journeys page 1 "After the restart: "
 
 echo "== Readiness: MySQL is stopped, so Booking must leave its Service, and return after"
-ready_endpoints() {
-  k get endpointslices -l kubernetes.io/service-name=booking \
+ready_endpoints() {  # ready_endpoints SERVICE
+  k get endpointslices -l "kubernetes.io/service-name=$1" \
     -o jsonpath='{range .items[*].endpoints[*]}{.conditions.ready}{"\n"}{end}' | grep -c true || true
 }
-until_ready_endpoints() {  # until_ready_endpoints COUNT TRIES: wait 2 s between tries
-  for _ in $(seq 1 "$2"); do [ "$(ready_endpoints)" = "$1" ] && return 0; sleep 2; done; return 1
+until_ready_endpoints() {  # until_ready_endpoints SERVICE COUNT TRIES: wait 2 s between tries
+  for _ in $(seq 1 "$3"); do [ "$(ready_endpoints "$1")" = "$2" ] && return 0; sleep 2; done; return 1
 }
 k scale statefulset/mysql --replicas=0 >/dev/null
-check "Booking has no ready endpoint while MySQL is down" "until_ready_endpoints 0 30"
+check "Booking has no ready endpoint while MySQL is down" "until_ready_endpoints booking 0 30"
 check "Booking stays alive (liveness ignores the database)" \
   "[ \"\$(k get pod -l app.kubernetes.io/name=booking -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}')\" = 0 ]"
 k scale statefulset/mysql --replicas=1 >/dev/null
-check "Booking is ready again when MySQL is back" \
-  "k rollout status statefulset/mysql --timeout=180s && until_ready_endpoints 1 60"
+# The customer page leaves its Service too. The network policy checks below need it back.
+check "Booking and the customer page are ready again when MySQL is back" \
+  "k rollout status statefulset/mysql --timeout=180s && until_ready_endpoints booking 1 60 && until_ready_endpoints web 1 60"
 
 echo "== Network policies"
 probe() {  # probe NAME LABELS URL: curl's exit code, so 0 if the URL answered, or 99 if curl never finished
@@ -156,7 +157,7 @@ JSON
 blocked() { local rc=0; probe "$@" || rc=$?; [ "$rc" -eq 28 ]; }
 # The probes do not depend on each other, so they run at the same time. Each leaves its line in a file.
 lines=$(mktemp -d); probes=0
-probe_check() { probes=$((probes+1)); ( pass=0; fail=0; check "$@" > "$lines/$(printf %02d "$probes")" ) & }
+probe_check() { probes=$((probes+1)); ( check "$@" > "$lines/$(printf %02d "$probes")" ) & }
 probe_check "A listed API client can call Payment" "probe probe-allowed '\"nerdy-logistics.io/api-client\":\"true\"' http://payment:8080/health/live"
 probe_check "An unlisted pod cannot call Payment" "blocked probe-denied '\"test\":\"denied\"' http://payment:8080/health/live"
 probe_check "An unlisted pod cannot reach the RabbitMQ management API" "blocked probe-broker '\"test\":\"denied\"' http://rabbitmq:15672/"

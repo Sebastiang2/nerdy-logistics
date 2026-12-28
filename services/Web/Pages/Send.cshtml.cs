@@ -44,7 +44,7 @@ public sealed class SendModel(Logistics logistics) : PageModel
         if (await logistics.PayAsync(User.CustomerId(), parcel, Key, ct) is { } payment) return Redirect($"/kvittering/{payment}");
 
         Key = NewKey();
-        ModelState.AddModelError("", "Dette skjemaet er allerede betalt for en annen pakke. Trykk betal igjen for å sende denne også.");
+        ModelState.AddModelError("", "Dette skjemaet er allerede brukt til en annen betaling. Trykk betal igjen for å sende denne pakken.");
         return Page();
     }
 

@@ -2,7 +2,7 @@
 # Checks that a broken deploy stops within minutes and shows why (docs/17, D-33). It runs
 # helm/aks-install.sh, the script that deploys inside AKS, against the kind cluster that
 # tests/kind/kind-journey.sh left running, and breaks it on purpose: a service that crashes, an image
-# that does not exist, a pod with no room on the node, and a broker that cannot start.
+# that does not exist, a pod with no room on the node, a broker and a db-setup job that cannot start.
 # Then a normal deploy must repair everything. Free, and nothing in Azure.
 #
 # CLUSTER=name uses another cluster than nerdy-logistics.
@@ -58,12 +58,16 @@ services: { booking: { resources: { requests: { memory: 900Gi }, limits: { memor
   "FAIL  booking" "Insufficient memory"
 RABBITMQ="image: { repository: registry.invalid/rabbitmq }" \
   broken "A broker that cannot start" 90 "image: { tag: $TAG }" "FAIL  rabbitmq-0: "
+DEPLOY_SECONDS=30 broken "A db-setup job that cannot start" 60 "image: { tag: $TAG }
+dbSetup: { image: registry.invalid/mysql }" "FAIL  nerdy-logistics: helm could not install the chart" "registry.invalid/mysql"
 
 echo "== A normal deploy afterwards"
 deploy 240 "image: { tag: $TAG }"
 rolled_out=$(grep -c '^PASS  .* is rolled out and ready$' "$WORK/out.log" || true)
-ok=0; [ "$rolled_out" -eq 5 ] || ok=1
-report "The next deploy works again, in $seconds s" "$ok"
+# The script itself ends with an error here, because kind has no Azure identities or Key Vault.
+journeys=$(grep -cE '^PASS  .* (reaches tracking|is refunded)$' "$WORK/out.log" || true)
+ok=0; [ "$rolled_out" -eq 5 ] && [ "$journeys" -eq 4 ] || ok=1
+report "The next deploy works again, and parcels reach tracking, in $seconds s" "$ok"
 [ "$ok" -eq 0 ] || tail -n 40 "$WORK/out.log" | cut -c1-200 | sed 's/^/      /'
 
 echo "== $pass passed, $fail failed"

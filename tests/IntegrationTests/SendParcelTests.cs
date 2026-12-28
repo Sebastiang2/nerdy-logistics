@@ -51,15 +51,15 @@ public class SendParcelTests(Platform platform)
     }
 
     [Fact]
-    public async Task Form_that_is_already_paid_cannot_be_reused_for_another_parcel()
+    public async Task Form_that_is_already_used_cannot_be_reused_for_another_parcel()
     {
         var browser = await platform.NewCustomerAsync();
         var form = await browser.OpenAsync("/send");
-        await browser.SubmitAsync(form, Parcel());
+        await browser.SubmitAsync(form, Parcel(outcome: "failed"));
 
         var screen = await browser.SubmitAsync(form, Parcel(to: "7010"));
 
-        Assert.Contains("allerede betalt", screen.Text);
+        Assert.Contains("allerede brukt", screen.Text);
         Assert.NotEmpty(PaymentReference(await browser.SubmitAsync(screen, Parcel(to: "7010")))); // sending it again is a choice
     }
 
@@ -133,6 +133,26 @@ public class SendParcelTests(Platform platform)
 
         Assert.Equal(HttpStatusCode.NotFound, (await (await platform.NewCustomerAsync()).OpenAsync(paid.Path)).Status);
         Assert.StartsWith("/logg-inn", (await platform.NewBrowser().OpenAsync(paid.Path)).Path);
+    }
+
+    [Fact]
+    public async Task Receipt_keeps_reloading_while_payment_is_down()
+    {
+        var browser = await platform.NewCustomerAsync();
+        var paid = await browser.SubmitAsync("/send", Parcel());
+        await platform.StopAsync("payment");
+        try
+        {
+            var receipt = await browser.OpenAsync(paid.Path);
+            Assert.Contains("Vi får ikke hentet kvitteringen akkurat nå", receipt.Text);
+            Assert.Contains("http-equiv=\"refresh\"", receipt.Html);
+        }
+        finally
+        {
+            await platform.StartAsync("payment");
+        }
+
+        await ReceiptAsync(browser, paid.Path, "Sendingsnummer");
     }
 
     [Fact] // the outbox, seen by the customer

@@ -69,11 +69,11 @@ public sealed class Platform : IAsyncLifetime
     public Browser NewBrowser() => new(_web!.CreateClient());
 
     /// <summary>A browser where a new customer has just created an account and is logged in.</summary>
-    public async Task<Browser> NewCustomerAsync()
+    public async Task<Browser> NewCustomerAsync(string? email = null)
     {
         var browser = NewBrowser();
         var screen = await browser.SubmitAsync("/ny-konto",
-            ("Name", "Kari Nordmann"), ("Email", $"kari-{Guid.NewGuid():N}@example.com"), ("Password", "korrekt hest batteri"));
+            ("Name", "Kari Nordmann"), ("Email", email ?? $"kari-{Guid.NewGuid():N}@example.com"), ("Password", "korrekt hest batteri"));
         Assert.Contains("Logg ut", screen.Text);
         return browser;
     }
