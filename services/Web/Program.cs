@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
@@ -30,7 +31,26 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 {
     o.Cookie.Name = "nerdy-login";
     o.ExpireTimeSpan = TimeSpan.FromHours(8);
+    o.SlidingExpiration = false; // 8 hours after login, also for a login in use (D-31)
     o.LoginPath = "/logg-inn";
+    // One lookup per request, so a deleted account is logged out at once on every device.
+    o.Events.OnValidatePrincipal = async context =>
+    {
+        var customers = context.HttpContext.RequestServices.GetRequiredService<Customers>();
+        try
+        {
+            if (await customers.FindAsync(context.Principal!.CustomerId(), context.HttpContext.RequestAborted) is not null) return;
+        }
+        catch (MySqlException e)
+        {
+            context.HttpContext.RequestServices.GetRequiredService<ILogger<Customers>>().LogWarning(e, "The customer database is down, so a login could not be checked");
+            // Not known to exist, so not logged in for this request. The cookie is kept for when the database is back.
+            context.RejectPrincipal();
+            return;
+        }
+        context.RejectPrincipal();
+        await context.HttpContext.SignOutAsync();
+    };
 });
 
 builder.Services.AddRateLimiter(o =>

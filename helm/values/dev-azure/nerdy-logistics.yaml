@@ -8,6 +8,10 @@ database:
   # connection times out (docs/17, D-27).
   checkCertificateRevocation: false
 
+# The customer page is left out until its database, password and identity exist in Azure (docs/17, D-28 step 2).
+services:
+  web: null
+
 dbSetup:
   sslMode: VERIFY_IDENTITY
 

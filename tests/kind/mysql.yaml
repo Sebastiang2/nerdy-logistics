@@ -1,4 +1,4 @@
-# Test only: stands in for Azure MySQL inside kind. Like Terraform in Azure, it creates the four
+# Test only: stands in for Azure MySQL inside kind. Like Terraform in Azure, it creates the
 # databases and an admin user, and nothing else. The chart's db-setup job creates the service users.
 # The admin password comes from the Secret mysql-admin, which kind-journey.sh generates.
 apiVersion: v1
@@ -11,6 +11,7 @@ data:
     CREATE DATABASE IF NOT EXISTS booking;
     CREATE DATABASE IF NOT EXISTS shipment;
     CREATE DATABASE IF NOT EXISTS tracking;
+    CREATE DATABASE IF NOT EXISTS customer;
 ---
 apiVersion: v1
 kind: Service

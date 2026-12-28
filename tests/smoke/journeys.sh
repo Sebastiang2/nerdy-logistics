@@ -4,6 +4,7 @@
 #
 #   journeys.sh          the four cases: a delivery, a return, and two refused parcels
 #   journeys.sh quick    one delivery
+#   journeys.sh page     one customer's whole journey through the customer page (customer-journey.sh)
 #
 # The addresses are the same as for local-journey.sh: compose by default.
 set -u
@@ -20,6 +21,12 @@ scenario() {
     echo "FAIL  $name"; printf '%s\n' "$out" | sed 's/^/      /'; fail=$((fail+1))
   fi
 }
+
+if [ "${1:-all}" = page ]; then
+  if out=$(sh "$DIR/customer-journey.sh" 2>&1); then echo "PASS  A customer signs up, sends, tracks and deletes the account, all through the page"
+  else echo "FAIL  A customer signs up, sends, tracks and deletes the account, all through the page"; printf '%s\n' "$out" | sed 's/^/      /'; exit 1; fi
+  exit 0
+fi
 
 scenario "Delivery 0150 to 5003, 2.5 kg, reaches tracking" '"consignmentNumber":"NL' '"status":"TrackingStarted"' \
   delivery 0150 5003 2.5

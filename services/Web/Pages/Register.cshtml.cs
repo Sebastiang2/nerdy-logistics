@@ -9,6 +9,10 @@ namespace NerdyLogistics.Web.Pages;
 [EnableRateLimiting(RateLimits.SignIn)]
 public sealed class RegisterModel(Customers customers, ILogger<RegisterModel> logger) : PageModel
 {
+    /// <summary>The page that asked for a login. Followed only within this site.</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? ReturnUrl { get; set; }
+
     [BindProperty, Required(ErrorMessage = "Skriv navnet ditt."), StringLength(100, ErrorMessage = "Navnet er for langt.")]
     public string? Name { get; set; }
 
@@ -30,6 +34,6 @@ public sealed class RegisterModel(Customers customers, ILogger<RegisterModel> lo
         }
         logger.LogInformation("Created account {CustomerId}", customer.CustomerId);
         await HttpContext.SignInAsync(customer.ToPrincipal());
-        return Redirect("/");
+        return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl! : "/");
     }
 }

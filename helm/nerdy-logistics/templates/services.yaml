@@ -63,6 +63,9 @@ spec:
       serviceAccountName: {{ $name }}
       automountServiceAccountToken: false
       enableServiceLinks: false
+      # Keeps .NET from being process 1. Linux does not let SIGABRT, which ends a crashed .NET process,
+      # stop process 1, so a crashed service would hang at full CPU until a probe gave up (docs/17).
+      shareProcessNamespace: true
       securityContext:
         # 1654 is the "app" user in the .NET chiseled images.
         {{- include "nerdy.podSecurity" (dict "uid" 1654) | nindent 8 }}
@@ -90,9 +93,11 @@ spec:
           env:
             # No password here: it comes from the files in /run/secrets/nerdy-logistics.
             - name: ConnectionStrings__Database
-              value: "Server={{ $dbHost }};Port={{ $.Values.database.port }};Database={{ $name }};User ID={{ $name }};SslMode={{ $.Values.database.sslMode }}{{ if and (eq $.Values.database.sslMode "VerifyFull") (not $.Values.database.checkCertificateRevocation) }};Skip Certificate Revocation Check=true{{ end }}"
+              value: "Server={{ $dbHost }};Port={{ $.Values.database.port }};Database={{ $svc.database | default $name }};User ID={{ $name }};SslMode={{ $.Values.database.sslMode }}{{ if and (eq $.Values.database.sslMode "VerifyFull") (not $.Values.database.checkCertificateRevocation) }};Skip Certificate Revocation Check=true{{ end }}"
+            {{- if $svc.broker }}
             - name: Messaging__Uri
               value: "amqp://{{ $.Values.messaging.user }}@{{ $.Values.messaging.host }}:{{ $.Values.messaging.port }}/"
+            {{- end }}
             {{- with $.Values.telemetry.otlpEndpoint }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ . | quote }}
@@ -124,10 +129,10 @@ spec:
           emptyDir: {}
 {{- if eq $.Values.secrets.provider "azureKeyVault" }}
 ---
-# The service's own MySQL password, and the broker password (D-25).
-{{ include "nerdy.secretProviderClass" (dict "root" $ "name" $name "files" (dict
-     "Database__Password" (printf "mysql-%s-password" $name)
-     "Messaging__Password" "rabbitmq-password")) }}
+# The service's own MySQL password, and the broker password if it uses the broker (D-25).
+{{- $files := dict "Database__Password" (printf "mysql-%s-password" $name) }}
+{{- if $svc.broker }}{{ $_ := set $files "Messaging__Password" "rabbitmq-password" }}{{ end }}
+{{ include "nerdy.secretProviderClass" (dict "root" $ "name" $name "files" $files) }}
 {{- end }}
 {{- if gt (int $svc.replicas) 1 }}
 ---
@@ -146,7 +151,8 @@ spec:
 {{- end }}
 {{- if $.Values.networkPolicy.enabled }}
 ---
-# Services talk to each other only through RabbitMQ, so they accept calls from apiClients alone.
+# The four services talk to each other only through RabbitMQ. They accept calls from apiClients and
+# from a service that lists them in "calls", which is the customer page alone.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -159,18 +165,38 @@ spec:
       {{- include "nerdy.selectorLabels" $ctx | nindent 6 }}
   policyTypes: ["Ingress", "Egress"]
   ingress:
-    {{- with $.Values.networkPolicy.apiClients }}
+    {{- with (hasKey $svc "clients" | ternary $svc.clients $.Values.networkPolicy.apiClients) }}
     - from:
         {{- toYaml . | nindent 8 }}
       ports:
         - { protocol: TCP, port: 8080 }
     {{- end }}
+    {{- range $caller, $settings := $.Values.services }}
+    {{- if has $name (($settings | default dict).calls | default list) }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "nerdy.selectorLabels" (dict "root" $ "name" $caller) | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: 8080 }
+    {{- end }}
+    {{- end }}
   egress:
     {{- include "nerdy.dnsEgress" . | nindent 4 }}
+    {{- if $svc.broker }}
     - to:
         {{- toYaml $.Values.networkPolicy.broker | nindent 8 }}
       ports:
         - { protocol: TCP, port: {{ $.Values.messaging.port }} }
+    {{- end }}
+    {{- range $svc.calls }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "nerdy.selectorLabels" (dict "root" $ "name" .) | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: 8080 }
+    {{- end }}
     - to:
         {{- toYaml $.Values.networkPolicy.database | nindent 8 }}
       ports:

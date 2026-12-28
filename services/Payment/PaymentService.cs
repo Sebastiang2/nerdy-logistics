@@ -33,7 +33,8 @@ public sealed record PaymentRequest(
         && SimulatedOutcome is "succeeded" or "failed";
 }
 
-public sealed record PaymentView(string PaymentReference, string CorrelationId, string Status, string? RefundId);
+/// <summary>CustomerReference lets the customer page show a receipt only to the customer who paid.</summary>
+public sealed record PaymentView(string PaymentReference, string CustomerReference, string CorrelationId, string Status, string? RefundId);
 
 public enum CreateResult { Created, Repeated, Conflict }
 
@@ -51,7 +52,7 @@ public sealed class PaymentService(MySqlDataSource dataSource, ILogger<PaymentSe
         string PaymentReference, string CorrelationId, string CustomerReference, string BookingType, string SenderPostcode,
         string RecipientPostcode, decimal WeightKg, long AmountMinor, string Currency, string Status, string? RefundId)
     {
-        public PaymentView ToView() => new(PaymentReference, CorrelationId, Status, RefundId);
+        public PaymentView ToView() => new(PaymentReference, CustomerReference, CorrelationId, Status, RefundId);
 
         public PaymentRequest ToRequest() => new(CustomerReference, BookingType, SenderPostcode, RecipientPostcode,
             WeightKg, AmountMinor, Currency, Status == "Failed" ? "failed" : "succeeded");

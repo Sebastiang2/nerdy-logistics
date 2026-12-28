@@ -1,0 +1,34 @@
+@page "/mine-pakker"
+@model MyParcelsModel
+@{ ViewData["Title"] = "Mine pakker"; }
+<h1>Mine pakker</h1>
+@if (Model.Parcels.Count == 0)
+{
+    <p>Du har ikke sendt noen pakker ennå. Har du nettopp betalt, dukker pakken opp om et øyeblikk.</p>
+}
+else
+{
+    <p>De 20 siste, med den nyeste først.</p>
+    <ul class="parcels">
+        @foreach (var parcel in Model.Parcels)
+        {
+            <li>
+                <strong>@parcel.SenderPostcode til @parcel.RecipientPostcode</strong>
+                <span>@Texts.Type(parcel.Type), @Texts.Weight(parcel.WeightKg), @Texts.Time(parcel.CreatedAt)</span>
+                @if (parcel.FailureReason is not null)
+                {
+                    <span>@Texts.FailureReason(parcel.FailureReason) Pengene betales tilbake.</span>
+                }
+                else if (parcel.ConsignmentNumber is null)
+                {
+                    <span>Sendingsnummeret kommer.</span>
+                }
+                else
+                {
+                    <a href="/spor?nummer=@parcel.ConsignmentNumber">@parcel.ConsignmentNumber</a>
+                }
+            </li>
+        }
+    </ul>
+}
+<p><a href="/send">Send en ny pakke</a></p>

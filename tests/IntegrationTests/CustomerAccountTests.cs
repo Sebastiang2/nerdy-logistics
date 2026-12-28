@@ -1,5 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing.Handlers;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace NerdyLogistics.IntegrationTests;
 
@@ -102,6 +104,26 @@ public class CustomerAccountTests(Platform platform)
         Assert.Contains("Logg ut", (await Browser(second).OpenAsync("/")).Text);
 
         Browser Browser(WebHost host) => new(host.CreateDefaultClient(new RedirectHandler(), new CookieContainerHandler(cookies)));
+    }
+
+    [Fact]
+    public async Task Login_ends_after_eight_hours_also_when_it_is_used()
+    {
+        var clock = new Clock();
+        await using var host = platform.NewWebHost();
+        var browser = new Browser(host.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(clock))).CreateClient());
+        await RegisterAsync(browser, NewEmail());
+
+        clock.Ahead = TimeSpan.FromHours(5);
+        Assert.Equal("/mine-pakker", (await browser.OpenAsync("/mine-pakker")).Path);
+        clock.Ahead = TimeSpan.FromHours(9);
+        Assert.StartsWith("/logg-inn", (await browser.OpenAsync("/mine-pakker")).Path);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public TimeSpan Ahead { get; set; }
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + Ahead;
     }
 
     [Fact]

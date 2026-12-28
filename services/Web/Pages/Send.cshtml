@@ -1,0 +1,29 @@
+@page "/send"
+@model SendModel
+@{ ViewData["Title"] = "Send eller returner en pakke"; }
+<h1>Send eller returner en pakke</h1>
+<p>Det koster @Texts.Price(Logistics.PriceMinor) per pakke.</p>
+<form method="post">
+    <input type="hidden" name="Key" value="@Model.Key">
+    <div class="error" role="alert" asp-validation-summary="ModelOnly"></div>
+    <fieldset>
+        <legend>Hva vil du gjøre?</legend>
+        <label class="choice"><input type="radio" asp-for="Type" value="delivery"> Sende en pakke</label>
+        <label class="choice"><input type="radio" asp-for="Type" value="return"> Returnere en pakke</label>
+    </fieldset>
+    <label asp-for="SenderPostcode">Fra postnummer</label>
+    <input asp-for="SenderPostcode" inputmode="numeric" pattern="[0-9]{4}" title="Fire siffer" maxlength="4" autocomplete="postal-code" required>
+    <span class="error" asp-validation-for="SenderPostcode"></span>
+    <label asp-for="RecipientPostcode">Til postnummer</label>
+    <input asp-for="RecipientPostcode" inputmode="numeric" pattern="[0-9]{4}" title="Fire siffer" maxlength="4" autocomplete="off" required>
+    <span class="error" asp-validation-for="RecipientPostcode"></span>
+    <label asp-for="Weight">Vekt i kilo</label>
+    <input asp-for="Weight" inputmode="decimal" placeholder="2,5" maxlength="8" autocomplete="off" required>
+    <span class="error" asp-validation-for="Weight"></span>
+    <label asp-for="Outcome">Testbetaling</label>
+    <select asp-for="Outcome">
+        <option value="succeeded">Godkjent</option>
+        <option value="failed">Avvist</option>
+    </select>
+    <button>Betal @Texts.Price(Logistics.PriceMinor)</button>
+</form>

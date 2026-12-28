@@ -11,6 +11,14 @@ dbSetup:
   adminUser: root
   sslMode: REQUIRED
 
+services:
+  web:
+    # The test pod with this label may open the customer page, and nothing behind it.
+    clients:
+      - podSelector:
+          matchLabels:
+            nerdy-logistics.io/page-client: "true"
+
 networkPolicy:
   # The test pod with this label may call the APIs. Port-forwarding goes around network policies.
   apiClients:

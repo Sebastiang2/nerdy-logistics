@@ -6,7 +6,7 @@
 image:
   # Registry and path, such as <registry>.azurecr.io/nerdy-logistics. Each service adds /<name>.
   repository: ""
-  tag: ""  # required, and the same for all four services
+  tag: ""  # required, and the same for every service
   pullPolicy: IfNotPresent
 
 database:
@@ -42,6 +42,9 @@ telemetry:
 # Every service gets these unless it sets its own.
 defaults:
   replicas: 1
+  database: ""  # empty: the database has the service's own name
+  broker: true  # may use RabbitMQ
+  calls: []     # services it may call over HTTP. The network policies open only these.
   resources:
     requests:
       cpu: 50m
@@ -55,6 +58,14 @@ services:
   booking: {}
   shipment: {}
   tracking: {}
+  # The customer page (D-30). It owns the customer database (D-32) and never touches the broker.
+  web:
+    database: customer
+    broker: false
+    calls: [payment, booking, shipment, tracking]
+    # Pods that may open the page, instead of networkPolicy.apiClients: whoever reaches the page
+    # must not reach the APIs behind it. The gateway comes here in step 5 (D-28).
+    clients: []
 
 # Creates or updates each service's MySQL user before every install and upgrade (O-10).
 # It logs in as the admin and runs inside the cluster, because the server has no public address.
@@ -67,7 +78,8 @@ dbSetup:
 
 networkPolicy:
   enabled: true
-  # Pods that may call the service APIs on port 8080, such as the ingress controller.
+  # Pods that may call the service APIs on port 8080, such as a test. The customer page gets
+  # its access from "calls" above.
   apiClients: []
   # Where the services may connect for the broker and the database.
   broker:

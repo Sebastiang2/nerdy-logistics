@@ -1,0 +1,36 @@
+@page "/kvittering/{payment:regex(^pay-[0-9a-f]{{32}}$)}"
+@model ReceiptModel
+@{
+    ViewData["Title"] = "Kvittering";
+    var receipt = Model.Receipt;
+}
+@if (receipt.State is ReceiptState.Unavailable or ReceiptState.Waiting or ReceiptState.Refunding)
+{
+    @section Head { <meta http-equiv="refresh" content="2"> }
+}
+<h1>Kvittering</h1>
+<div class="notice" role="status">
+    @switch (receipt.State)
+    {
+        case ReceiptState.Unavailable:
+            <p>Vi får ikke hentet kvitteringen akkurat nå. Siden prøver igjen av seg selv.</p>
+            break;
+        case ReceiptState.Declined:
+            <p>Betalingen ble avvist. Ingenting er sendt, og du er ikke belastet.</p>
+            break;
+        case ReceiptState.Waiting:
+            <p>Betalingen er mottatt. Vi bestiller pakken, og siden oppdaterer seg selv.</p>
+            break;
+        case ReceiptState.Sent:
+            <p>Pakken er bestilt, og @Texts.Price(Logistics.PriceMinor) er betalt.</p>
+            <p>Sendingsnummer: <a href="/spor?nummer=@receipt.ConsignmentNumber">@receipt.ConsignmentNumber</a></p>
+            break;
+        case ReceiptState.Refunding:
+            <p>@Texts.FailureReason(receipt.FailureReason) Vi betaler tilbake @Texts.Price(Logistics.PriceMinor).</p>
+            break;
+        case ReceiptState.Refunded:
+            <p>@Texts.FailureReason(receipt.FailureReason) Pengene er betalt tilbake.</p>
+            break;
+    }
+</div>
+<p><a href="/mine-pakker">Mine pakker</a> · <a href="/send">Send en ny pakke</a></p>

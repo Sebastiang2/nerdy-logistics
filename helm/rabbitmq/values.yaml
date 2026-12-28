@@ -34,7 +34,8 @@ resources:
 
 networkPolicy:
   enabled: true
-  # Pods that may use AMQP on port 5672. By default the four services.
+  # Pods that may use AMQP on port 5672. By default the pods of the nerdy-logistics chart.
+  # The customer page is stopped by its own policy, which has no way out to the broker.
   amqpClients:
     - podSelector:
         matchLabels:

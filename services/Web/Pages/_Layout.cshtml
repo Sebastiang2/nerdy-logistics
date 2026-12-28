@@ -5,15 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@ViewData["Title"] – Nerdy Logistics</title>
     <link rel="stylesheet" href="/site.css">
+    @await RenderSectionAsync("Head", required: false)
 </head>
 <body>
     <header>
         <a class="brand" href="/">Nerdy Logistics</a>
         <nav aria-label="Hovedmeny">
+            <a href="/send">Send pakke</a>
             <a href="/spor">Spor pakke</a>
             @if (User.Identity?.IsAuthenticated == true)
             {
-                <span>@User.Identity.Name</span>
+                <a href="/mine-pakker">Mine pakker</a>
+                <a href="/min-konto">@User.Identity.Name</a>
                 <form method="post" action="/logg-ut">
                     @Html.AntiForgeryToken()
                     <button class="link">Logg ut</button>

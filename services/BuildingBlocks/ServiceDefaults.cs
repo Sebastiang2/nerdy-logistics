@@ -55,6 +55,7 @@ public static class ServiceDefaults
             .ConfigureResource(r => r.AddService(serviceName, "nerdy-logistics"))
             .WithTracing(t => t
                 .AddSource(Telemetry.SourceName)
+                .AddSource("System.Net.Http") // calls to other services, traced by .NET itself
                 .AddAspNetCoreInstrumentation(o => o.Filter = c => !c.Request.Path.StartsWithSegments("/health")));
         if (!string.IsNullOrEmpty(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"])) telemetry.UseOtlpExporter();
         return builder;

@@ -77,6 +77,8 @@ jobs:
           helm lint helm/nerdy-logistics -f tests/kind/nerdy-logistics.values.yaml --set image.tag=ci
       - name: Deploy both charts to kind and run the checks from docs/06
         run: tests/kind/kind-journey.sh
+      - name: Broken deploys stop early and show why
+        run: tests/kind/deploy-failure.sh
       - name: Azure variant of the charts (Key Vault and workload identity), checked by the kind API server
         run: KUBE_CONTEXT=kind-nerdy-logistics tests/helm/render-azure.sh
       - name: Show pods and recent events
