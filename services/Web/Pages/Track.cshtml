@@ -1,0 +1,22 @@
+@page "/spor"
+@model TrackModel
+@{ ViewData["Title"] = "Spor pakke"; }
+<h1>Spor pakke</h1>
+<partial name="_TrackForm" model="@(Model.Number ?? "")" />
+@if (Model.Message is not null)
+{
+    <p class="notice" role="status">@Model.Message</p>
+}
+@if (Model.Parcel is { } parcel)
+{
+    <section aria-labelledby="parcel">
+        <h2 id="parcel">@parcel.ConsignmentNumber</h2>
+        <p><strong>Status:</strong> @Texts.Status(parcel.Status)</p>
+        <ol class="history">
+            @foreach (var entry in parcel.History)
+            {
+                <li><time datetime="@entry.OccurredAt.ToString("O")">@Texts.Time(entry.OccurredAt)</time> @Texts.Status(entry.Status)</li>
+            }
+        </ol>
+    </section>
+}

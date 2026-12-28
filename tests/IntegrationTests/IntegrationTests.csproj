@@ -17,6 +17,7 @@
     <ProjectReference Include="../../services/Booking/Booking.csproj" />
     <ProjectReference Include="../../services/Shipment/Shipment.csproj" />
     <ProjectReference Include="../../services/Tracking/Tracking.csproj" />
+    <ProjectReference Include="../../services/Web/Web.csproj" />
     <None Include="../../services/local/mysql-init.sh" Link="mysql-init.sh" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

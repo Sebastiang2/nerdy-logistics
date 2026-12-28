@@ -17,8 +17,18 @@ namespace NerdyLogistics.BuildingBlocks;
 
 public static class ServiceDefaults
 {
-    /// <summary>Registers what all four services share: logging, tracing, database, broker, outbox relay and health.</summary>
+    /// <summary>Registers what the four event-driven services share: the common defaults, the broker and the outbox relay.</summary>
     public static WebApplicationBuilder AddServiceDefaults(this WebApplicationBuilder builder, string serviceName)
+    {
+        builder.AddCommonDefaults(serviceName);
+        builder.Services.AddOptions<MessagingOptions>().BindConfiguration("Messaging").ValidateDataAnnotations().ValidateOnStart();
+        builder.Services.AddSingleton<RabbitConnection>();
+        builder.Services.AddHostedService<OutboxRelay>();
+        return builder;
+    }
+
+    /// <summary>Registers what every workload shares, the customer page included: logging, tracing, database and health.</summary>
+    public static WebApplicationBuilder AddCommonDefaults(this WebApplicationBuilder builder, string serviceName)
     {
         builder.Logging.ClearProviders().AddJsonConsole(o =>
         {
@@ -36,11 +46,8 @@ public static class ServiceDefaults
             o.SerializerOptions.RespectRequiredConstructorParameters = true;
         });
         services.AddSingleton(TimeProvider.System);
-        services.AddOptions<MessagingOptions>().BindConfiguration("Messaging").ValidateDataAnnotations().ValidateOnStart();
         builder.Configuration.AddSecretFiles();
         services.AddSingleton(sp => new MySqlDataSource(ConnectionSettings.Database(sp.GetRequiredService<IConfiguration>())));
-        services.AddSingleton<RabbitConnection>();
-        services.AddHostedService<OutboxRelay>();
         // Readiness ignores the broker on purpose: reads and webhooks keep working while it is down.
         services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
@@ -63,14 +70,16 @@ public static class ServiceDefaults
         return builder;
     }
 
-    /// <summary>Applies migrations, maps health endpoints and runs the service.</summary>
-    public static async Task RunServiceAsync(this WebApplication app, Assembly serviceAssembly)
+    /// <summary>Runs an event-driven service, with the outbox and inbox tables in its database.</summary>
+    public static Task RunServiceAsync(this WebApplication app, Assembly serviceAssembly) =>
+        app.MigrateAndRunAsync(typeof(ServiceDefaults).Assembly, serviceAssembly);
+
+    /// <summary>Maps health endpoints, applies the migrations in the given assemblies and runs.</summary>
+    public static async Task MigrateAndRunAsync(this WebApplication app, params Assembly[] migrations)
     {
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
         app.MapHealthChecks("/health/ready");
-        await Migrator.ApplyAsync(
-            app.Services.GetRequiredService<MySqlDataSource>(),
-            typeof(ServiceDefaults).Assembly, serviceAssembly);
+        await Migrator.ApplyAsync(app.Services.GetRequiredService<MySqlDataSource>(), migrations);
         await app.RunAsync();
     }
 

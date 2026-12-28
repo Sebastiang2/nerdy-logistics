@@ -8,6 +8,9 @@ using NerdyLogistics.Payment;
 namespace NerdyLogistics.IntegrationTests;
 
 /// <summary>The acceptance tests from docs/16, run against real MySQL and RabbitMQ.</summary>
+// One collection for every end-to-end test class, so xUnit runs them one at a time: they share one
+// broker, and some of them stop services or the broker.
+[Collection("platform")]
 public class EventFlowTests(Platform platform)
 {
     [Theory] // docs/16 test 1, for a delivery and for a customer's return

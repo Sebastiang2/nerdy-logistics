@@ -1,4 +1,4 @@
-# Builds and tests the four services, deploys the Helm charts to a throwaway kind cluster,
+# Builds and tests the four services and the customer page, deploys the Helm charts to a throwaway kind cluster,
 # and builds and scans the images. Images are not pushed anywhere yet: that needs a registry
 # login through GitHub OIDC (D-20).
 name: Services
@@ -94,14 +94,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the four images
+      - name: Build the five images
         run: |
-          for s in payment booking shipment tracking; do
+          for s in payment booking shipment tracking web; do
             docker build -f services/Dockerfile --target "$s" -t "nerdy-logistics/$s:${GITHUB_SHA::12}" .
           done
       - name: Fail on HIGH or CRITICAL vulnerabilities that have a fix
         run: |
-          for s in payment booking shipment tracking; do
+          for s in payment booking shipment tracking web; do
             echo "== $s"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
               image --quiet --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "nerdy-logistics/$s:${GITHUB_SHA::12}"

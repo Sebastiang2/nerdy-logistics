@@ -38,13 +38,15 @@ Needs Docker Desktop and the .NET 10 SDK. MySQL and RabbitMQ run in containers f
 
 ```bash
 cp .env.example .env                              # then change the three passwords
-docker compose up -d --build --wait               # MySQL, RabbitMQ and the four services
+docker compose up -d --build --wait               # MySQL, RabbitMQ, the four services and the customer page
 tests/smoke/local-journey.sh                      # delivery: 2.5 kg from 0150 Oslo to 5003 Bergen
 tests/smoke/local-journey.sh return 5003 0150     # a customer returns a parcel
 tests/smoke/local-journey.sh delivery 0150 9170   # Svalbard is outside the delivery area: refunded
 tests/smoke/local-journey.sh delivery 0150 5003 40  # over 35 kg: refunded
 docker compose down -v                            # stop and delete the local data
 ```
+
+A local database created before the customer page existed has no customer database. Run `docker compose down -v` once, which deletes the local test data, and start again.
 
 A customer books and pays for one parcel. The parcel is a delivery, or a return to a shop:
 
@@ -59,6 +61,7 @@ Booking refuses a postcode outside the delivery area or a parcel over 35 kg, and
 
 | Service | Address | Endpoints |
 | --- | --- | --- |
+| Customer page (web) | http://localhost:8080 | `/` and `/spor?nummer=`, in Norwegian. The only part a customer sees (D-30) |
 | Payment | http://localhost:8081 | `POST /payments`, `GET /payments/{paymentReference}` |
 | Booking | http://localhost:8082 | `GET /bookings/{bookingId}`, `GET /bookings?paymentReference=` |
 | Shipment | http://localhost:8083 | `GET /shipments?bookingId=` |

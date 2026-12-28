@@ -8,17 +8,18 @@ using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using MySqlConnector;
 using NerdyLogistics.Booking;
 using NerdyLogistics.BuildingBlocks.Messaging;
 using NerdyLogistics.Payment;
 using NerdyLogistics.Shipment;
 using NerdyLogistics.Tracking;
+using NerdyLogistics.Web;
 using RabbitMQ.Client;
 
 [assembly: AssemblyFixture(typeof(NerdyLogistics.IntegrationTests.Platform))]
-// All end-to-end tests live in one class, so xUnit runs them one at a time. Keep it that way:
-// they share one broker and some of them stop services or the broker.
 
 namespace NerdyLogistics.IntegrationTests;
 
@@ -26,7 +27,7 @@ public sealed record TrackingView(
     string ConsignmentNumber, string BookingId, string BookingType, string CorrelationId, string Status, List<HistoryEntry> History);
 
 /// <summary>
-/// MySQL and RabbitMQ in throwaway containers, and the four services running in this process against them.
+/// MySQL and RabbitMQ in throwaway containers, and the four services and the customer page running in this process against them.
 /// Retries are short so failure tests finish quickly.
 /// </summary>
 public sealed class Platform : IAsyncLifetime
@@ -39,6 +40,8 @@ public sealed class Platform : IAsyncLifetime
     private readonly IContainer _rabbit;
     private readonly Dictionary<string, IAsyncDisposable> _hosts = [];
     private readonly Dictionary<string, HttpClient> _clients = [];
+    private readonly Dictionary<string, Func<HttpMessageHandler>> _handlers = [];
+    private WebHost? _web;
 
     public Platform()
     {
@@ -62,8 +65,23 @@ public sealed class Platform : IAsyncLifetime
     public HttpClient Shipment => _clients["shipment"];
     public HttpClient Tracking => _clients["tracking"];
 
-    private string ConnectionString(string service) =>
-        $"Server={_mysql.Hostname};Port={_mysql.GetMappedPublicPort(3306)};Database={service};User ID={service};Password={_password}";
+    /// <summary>A new browser on the customer page, with its own cookies.</summary>
+    public Browser NewBrowser() => new(_web!.CreateClient());
+
+    /// <summary>A customer page with its own settings, such as low rate limits. The caller disposes it.</summary>
+    public WebHost NewWebHost(params (string Key, string Value)[] settings) =>
+        new(new Dictionary<string, string>
+        {
+            ["ConnectionStrings:Database"] = ConnectionString("customer", "web"),
+            ["RateLimits:TrackingPerMinute"] = "10000",
+            ["RateLimits:SignInPerMinute"] = "10000",
+            ["Logging:LogLevel:Default"] = "Warning",
+        }.Concat(settings.Select(s => KeyValuePair.Create(s.Key, s.Value))), service => _handlers[service]());
+
+    private string ConnectionString(string service) => ConnectionString(service, service);
+
+    private string ConnectionString(string database, string user) =>
+        $"Server={_mysql.Hostname};Port={_mysql.GetMappedPublicPort(3306)};Database={database};User ID={user};Password={_password}";
 
     private ConnectionFactory Broker => new() { Uri = new Uri($"amqp://nerdy:{_password}@{_rabbit.Hostname}:{_rabbit.GetMappedPublicPort(5672)}/") };
 
@@ -76,6 +94,7 @@ public sealed class Platform : IAsyncLifetime
         foreach (var service in new[] { "payment", "booking", "shipment", "tracking" }) await StartAsync(service);
         // Consumers declare their queues on start. Tests publish directly, so wait for all four.
         await Wait.UntilAsync(async () => { foreach (var q in Queues) await QueueDepthAsync(q); return true; });
+        _web = NewWebHost();
     }
 
     public Task StartAsync(string service) => service switch
@@ -99,6 +118,7 @@ public sealed class Platform : IAsyncLifetime
             ["Logging:LogLevel:Default"] = "Warning",
         });
         _clients[service] = host.CreateClient(); // Creating the client starts the service.
+        _handlers[service] = host.Server.CreateHandler;
         _hosts[service] = host;
         return Task.CompletedTask;
     }
@@ -193,6 +213,7 @@ public sealed class Platform : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
+        if (_web is not null) await _web.DisposeAsync();
         foreach (var host in _hosts.Values) await host.DisposeAsync();
         await _mysql.DisposeAsync();
         await _rabbit.DisposeAsync();
@@ -204,6 +225,28 @@ public sealed class Platform : IAsyncLifetime
         {
             foreach (var (key, value) in settings) builder.UseSetting(key, value);
         }
+    }
+}
+
+/// <summary>The customer page. Its calls to the services go to the test hosts instead of over the network.</summary>
+public sealed class WebHost(IEnumerable<KeyValuePair<string, string>> settings, Func<string, HttpMessageHandler> handlerFor)
+    : WebApplicationFactory<Logistics>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        foreach (var (key, value) in settings) builder.UseSetting(key, value);
+        builder.ConfigureTestServices(services =>
+        {
+            foreach (var service in Logistics.Services)
+                services.AddHttpClient(service).ConfigurePrimaryHttpMessageHandler(() => new CurrentHost(() => handlerFor(service)));
+        });
+    }
+
+    // Looks the host up on every call, because some tests stop and start services.
+    private sealed class CurrentHost(Func<HttpMessageHandler> current) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            new HttpMessageInvoker(current()).SendAsync(request, ct);
     }
 }
 

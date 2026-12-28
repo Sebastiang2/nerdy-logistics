@@ -5,6 +5,7 @@
     <Project Path="services/Payment/Payment.csproj" />
     <Project Path="services/Shipment/Shipment.csproj" />
     <Project Path="services/Tracking/Tracking.csproj" />
+    <Project Path="services/Web/Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/IntegrationTests/IntegrationTests.csproj" />

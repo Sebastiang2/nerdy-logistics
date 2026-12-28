@@ -606,6 +606,12 @@
           "NerdyLogistics.BuildingBlocks": "[1.0.0, )"
         }
       },
+      "NerdyLogistics.Web": {
+        "type": "Project",
+        "dependencies": {
+          "NerdyLogistics.BuildingBlocks": "[1.0.0, )"
+        }
+      },
       "MySqlConnector": {
         "type": "CentralTransitive",
         "requested": "[3.0.0, )",

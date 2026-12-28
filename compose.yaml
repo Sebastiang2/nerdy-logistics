@@ -77,3 +77,15 @@ services:
       Messaging__Uri: amqp://nerdy:${LOCAL_RABBITMQ_PASSWORD}@rabbitmq:5672/
     ports:
       - "127.0.0.1:8084:8080"
+
+  # The customer page: the only part a customer sees. It calls the four services above.
+  web:
+    build: { context: ., dockerfile: services/Dockerfile, target: web }
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Database: Server=mysql;Database=customer;User ID=web;Password=${LOCAL_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:8080:8080"
