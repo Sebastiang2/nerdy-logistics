@@ -15,4 +15,4 @@
     <span class="error" asp-validation-for="Password"></span>
     <button>Opprett konto</button>
 </form>
-<p>Vi lagrer navnet, e-posten og en hash av passordet, ikke selve passordet. Har du konto? <a href="/logg-inn">Logg inn</a>.</p>
+<p>Vi lagrer navnet, e-posten og en hash av passordet, ikke selve passordet. Har du konto? <a asp-page="/LogIn" asp-route-returnUrl="@Model.ReturnUrl">Logg inn</a>.</p>

@@ -6,6 +6,12 @@ using MySqlConnector;
 
 namespace NerdyLogistics.Web;
 
+public static class CurrentCustomer
+{
+    /// <summary>The random ID of the customer who is logged in.</summary>
+    public static string CustomerId(this ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier)!;
+}
+
 public sealed record Customer(string CustomerId, string Name)
 {
     /// <summary>What the login cookie holds: the random ID and the name, never the email.</summary>

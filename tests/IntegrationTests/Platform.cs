@@ -68,6 +68,16 @@ public sealed class Platform : IAsyncLifetime
     /// <summary>A new browser on the customer page, with its own cookies.</summary>
     public Browser NewBrowser() => new(_web!.CreateClient());
 
+    /// <summary>A browser where a new customer has just created an account and is logged in.</summary>
+    public async Task<Browser> NewCustomerAsync()
+    {
+        var browser = NewBrowser();
+        var screen = await browser.SubmitAsync("/ny-konto",
+            ("Name", "Kari Nordmann"), ("Email", $"kari-{Guid.NewGuid():N}@example.com"), ("Password", "korrekt hest batteri"));
+        Assert.Contains("Logg ut", screen.Text);
+        return browser;
+    }
+
     /// <summary>A customer page with its own settings, such as low rate limits. The caller disposes it.</summary>
     public WebHost NewWebHost(params (string Key, string Value)[] settings) =>
         new(new Dictionary<string, string>

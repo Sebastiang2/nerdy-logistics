@@ -12,4 +12,4 @@
     <span class="error" asp-validation-for="Password"></span>
     <button>Logg inn</button>
 </form>
-<p>Ny kunde? <a href="/ny-konto">Opprett konto</a>.</p>
+<p>Ny kunde? <a asp-page="/Register" asp-route-returnUrl="@Model.ReturnUrl">Opprett konto</a>.</p>

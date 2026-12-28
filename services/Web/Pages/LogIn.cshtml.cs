@@ -9,6 +9,10 @@ namespace NerdyLogistics.Web.Pages;
 [EnableRateLimiting(RateLimits.SignIn)]
 public sealed class LogInModel(Customers customers) : PageModel
 {
+    /// <summary>The page that asked for a login. Followed only within this site.</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? ReturnUrl { get; set; }
+
     [BindProperty, Required(ErrorMessage = "Skriv e-posten din."), StringLength(254, ErrorMessage = "E-posten er for lang.")]
     public string? Email { get; set; }
 
@@ -24,6 +28,6 @@ public sealed class LogInModel(Customers customers) : PageModel
             return Page();
         }
         await HttpContext.SignInAsync(customer.ToPrincipal());
-        return Redirect("/");
+        return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl! : "/");
     }
 }
