@@ -28,12 +28,12 @@ check "The rabbitmq chart lints and renders with the Azure values" lint_and_rend
 check "The nerdy-logistics chart lints and renders with the Azure values" lint_and_render nerdy-logistics
 
 echo "== Checks"
-# Six workloads: four services, the db-setup Job and RabbitMQ.
-spc_v1() { has 6 '^kind: SecretProviderClass$' && has 6 '^apiVersion: secrets-store.csi.x-k8s.io/v1$'; }
-check "One SecretProviderClass per workload (6), all on the v1 API" spc_v1
-csi_only() { has 6 'driver: secrets-store.csi.k8s.io$' && has 0 'secretName:'; }
+# Seven workloads: four services, the customer page, the db-setup Job and RabbitMQ.
+spc_v1() { has 7 '^kind: SecretProviderClass$' && has 7 '^apiVersion: secrets-store.csi.x-k8s.io/v1$'; }
+check "One SecretProviderClass per workload (7), all on the v1 API" spc_v1
+csi_only() { has 7 'driver: secrets-store.csi.k8s.io$' && has 0 'secretName:'; }
 check "Every pod mounts its passwords through the Key Vault driver, none from a Kubernetes Secret" csi_only
-check "Every pod uses workload identity" has 6 'azure.workload.identity/use: "true"$'
+check "Every pod uses workload identity" has 7 'azure.workload.identity/use: "true"$'
 
 # Pairs each service account and SecretProviderClass with the client ID it names.
 identities() {
@@ -50,13 +50,21 @@ same_identity() {
     $1 == "ServiceAccount"      { sa[$2] = $3 }
     $1 == "SecretProviderClass" { spc[$2] = $3 }
     END { n = 0; for (w in sa) { if (spc[w] != sa[w]) exit 1; n++; seen[sa[w]] = 1 }
-          m = 0; for (i in seen) m++; exit !(n == 6 && m == 6) }'
+          m = 0; for (i in seen) m++; exit !(n == 7 && m == 7) }'
 }
-check "Each workload's service account and SecretProviderClass name the same identity, six different ones" same_identity
+check "Each workload's service account and SecretProviderClass name the same identity, seven different ones" same_identity
 # The certificate and host name are checked; only the online revocation check is off (D-27).
 check "The services verify the MySQL certificate and host name, with no online revocation check" \
-  has 4 'SslMode=VerifyFull;Skip Certificate Revocation Check=true"$'
+  has 5 'SslMode=VerifyFull;Skip Certificate Revocation Check=true"$'
 check "db-setup verifies the MySQL certificate and host name" has 1 'name: DB_SSL_MODE, value: "VERIFY_IDENTITY"'
+# The page logs in as web to the database customer, and has neither the broker's address nor its password.
+page() { awk '/^# Source: /{ n = 0 } /^kind: /{ kind = $2 } /^  name: web$/ && (kind == "Deployment" || kind == "SecretProviderClass"){ n = 1 } /^---$/{ n = 0 } n' "$ALL"; }
+page_without_broker() {
+  local page; page=$(page)
+  grep -q 'Database=customer;User ID=web;' <<< "$page" && grep -q 'objectName: mysql-web-password$' <<< "$page" &&
+    [ "$(grep -c 'objectName: ' <<< "$page")" -eq 1 ] && ! grep -q 'Messaging__' <<< "$page"
+}
+check "The customer page has its own database and password, and nothing for the broker" page_without_broker
 # A value after "password=" fails; the db-setup script's "password=$(cat <file>)" reads a file and passes.
 no_password() { ! grep -qiE '(password|pwd)=[^$]' "$ALL"; }
 check "No password in the rendered manifests" no_password
@@ -66,7 +74,7 @@ from_registry() {
     [ "$(grep -cE '/(rabbitmq|mysql):[^@]+@sha256:' <<< "$images")" -eq 2 ]
 }
 check "Every image comes from the registry, third-party ones pinned by digest" from_registry
-check "MySQL is reachable only in its subnet (4 services and db-setup)" has 5 'cidr: 10.10.8.0/24$'
+check "MySQL is reachable only in its subnet (4 services, the page and db-setup)" has 6 'cidr: 10.10.8.0/24$'
 
 if [ -n "${KUBE_CONTEXT:-}" ]; then
   echo "== Server-side dry run in $KUBE_CONTEXT"

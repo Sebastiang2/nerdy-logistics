@@ -83,7 +83,7 @@ The Helm charts are tested on a local kind cluster before they go to AKS. It nee
 
 ```bash
 tests/kind/kind-journey.sh          # create the cluster, build the images, install, run 32 checks (about 3 minutes)
-KUBE_CONTEXT=kind-nerdy-logistics tests/helm/render-azure.sh  # check the Azure variant of the charts (13 checks)
+KUBE_CONTEXT=kind-nerdy-logistics tests/helm/render-azure.sh  # check the Azure variant of the charts (14 checks)
 tests/kind/kind-journey.sh delete   # delete the cluster
 ```
 
@@ -104,7 +104,7 @@ The services read their passwords from files in `/run/secrets/nerdy-logistics`, 
 
 The script checks that the pods are ready under the restricted Pod Security Standard, that deliveries and returns reach tracking, and that refused parcels are refunded. The journeys run from a pod inside the cluster (`tests/smoke/cluster-journey.sh`), the same way as in AKS. It also checks that a deleted pod comes back, that Booking leaves its Service while MySQL is down, and that network policies refuse unlisted pods. One journey goes through the customer page like a browser (`tests/smoke/customer-journey.sh`): sign up, send, get the number, track as a visitor, and delete the account. Its pod may reach only the page.
 
-Only the customer page may call the four APIs, and it has no access to RabbitMQ, not even the password. The Azure values leave the page out until its database, password and identity exist there (docs/17, D-28 step 2).
+Only the customer page may call the four APIs, and it has no access to RabbitMQ, not even the password. In Azure it has no public address before the gateway comes (docs/17, D-28), so there too a pod in the cluster tests it.
 
 `tests/helm/render-azure.sh` needs no Azure. It renders both charts with the Azure values (`helm/values/dev-azure/`) and made-up values in place of `terraform output` (`tests/helm/*.azure-placeholders.yaml`). It checks that every pod gets its passwords from Key Vault as its own identity, verifies the MySQL certificate, and pulls only from the registry. With `KUBE_CONTEXT` set, the kind API server also validates every manifest against the restricted Pod Security Standard.
 
@@ -125,9 +125,9 @@ terraform destroy                        # always at the end of a session
 `helm/deploy-azure-dev.sh` stops unless `az` is set to Azure subscription 1 and the cluster is running. Then it:
 
 1. Copies the pinned MySQL, RabbitMQ and curl images into the registry and checks that their digests match. AKS pulls only from the registry.
-2. Builds the four service images for the AKS nodes (linux/amd64) and pushes them. The tag is the commit, plus `-dirty-<time>` when there are uncommitted changes, so a tag never changes content.
+2. Builds the images of the four services and the customer page for the AKS nodes (linux/amd64) and pushes them. The tag is the commit, plus `-dirty-<time>` when there are uncommitted changes, so a tag never changes content.
 3. Writes the values that come from `terraform output`: the registry, the MySQL host, the vault, the tenant and the client IDs. None of them is secret.
-4. Runs `helm/aks-install.sh` inside the cluster through `az aks command invoke`, because the API is private. That script installs both charts, waits for db-setup and the rollouts, and runs 15 checks. These include that the namespace holds no Kubernetes Secret apart from Helm's own records, that each of the six workloads has its own identity, that Key Vault mounted the passwords, and the four journeys.
+4. Runs `helm/aks-install.sh` inside the cluster through `az aks command invoke`, because the API is private. That script installs both charts, waits for db-setup and the rollouts, and runs 17 checks. These include that the namespace holds no Kubernetes Secret apart from Helm's own records, that each of the seven workloads has its own identity, that Key Vault mounted the passwords, the four journeys, and a customer's journey through the page.
 
 A deploy that cannot succeed stops within 5 minutes and prints which pod failed, why, the recent events and the end of its log (D-33). `tests/kind/deploy-failure.sh` breaks a deploy in the kind cluster on purpose and checks that. It runs after `kind-journey.sh` and takes about 3 minutes.
 
@@ -144,7 +144,7 @@ GitHub Actions runs three workflows on every push, on pull requests from forks, 
 | Infrastructure | Terraform format and validate | Code is not formatted, a root does not match its lock file, or any root or module is invalid (`infrastructure/validate.sh`) |
 | Infrastructure | Trivy misconfiguration scan | Trivy finds a HIGH or CRITICAL misconfiguration in the Terraform code or the Helm charts that `.trivyignore.yaml` does not accept. All findings are listed afterwards |
 | Services | Build and test | A locked package changed, the build has a warning, or a unit or acceptance test fails |
-| Services | Deploy to kind and test | `helm lint` fails, any of the 32 checks in `tests/kind/kind-journey.sh` fails on a throwaway kind cluster, or any of the 13 checks of the Azure variant in `tests/helm/render-azure.sh` fails |
+| Services | Deploy to kind and test | `helm lint` fails, any of the 32 checks in `tests/kind/kind-journey.sh` fails on a throwaway kind cluster, or any of the 14 checks of the Azure variant in `tests/helm/render-azure.sh` fails |
 | Services | Build and scan images | An image does not build, or has a HIGH or CRITICAL vulnerability with a fix available |
 | Repository | Workflows, scripts and secrets | actionlint or ShellCheck reports a problem, or Trivy finds something that looks like a secret |
 

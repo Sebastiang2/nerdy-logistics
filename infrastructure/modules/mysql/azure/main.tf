@@ -46,7 +46,7 @@ resource "azurerm_mysql_flexible_server_configuration" "require_tls" {
   value               = "ON"
 }
 
-# Each service owns one database.
+# Each service and the customer page owns one database.
 resource "azurerm_mysql_flexible_database" "this" {
   for_each            = toset(var.databases)
   name                = each.key

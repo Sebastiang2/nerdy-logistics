@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys the four services and RabbitMQ to the dev AKS cluster, then runs the checks and the
+# Deploys the four services, the customer page and RabbitMQ to the dev AKS cluster, then runs the checks and the
 # journeys inside it. Run after terraform apply in infrastructure/environments/dev/azure,
 # signed in with az and with Docker running.
 #
@@ -13,7 +13,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TF="$ROOT/infrastructure/environments/dev/azure"
 SUBSCRIPTION="Azure subscription 1"
-SERVICES="payment booking shipment tracking"
+SERVICES="payment booking shipment tracking web"
 MODE=${1:-deploy}
 case "$MODE" in deploy|test) ;; *) echo "usage: $0 [deploy|test]" >&2; exit 2 ;; esac
 

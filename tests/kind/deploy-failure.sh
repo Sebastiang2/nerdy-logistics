@@ -65,9 +65,9 @@ echo "== A normal deploy afterwards"
 deploy 240 "image: { tag: $TAG }"
 rolled_out=$(grep -c '^PASS  .* is rolled out and ready$' "$WORK/out.log" || true)
 # The script itself ends with an error here, because kind has no Azure identities or Key Vault.
-journeys=$(grep -cE '^PASS  .* (reaches tracking|is refunded)$' "$WORK/out.log" || true)
-ok=0; [ "$rolled_out" -eq 5 ] && [ "$journeys" -eq 4 ] || ok=1
-report "The next deploy works again, and parcels reach tracking, in $seconds s" "$ok"
+journeys=$(grep -cE '^PASS  .* (reaches tracking|is refunded|all through the page)$' "$WORK/out.log" || true)
+ok=0; [ "$rolled_out" -eq 6 ] && [ "$journeys" -eq 5 ] || ok=1
+report "The next deploy works again, and the page and all parcels work, in $seconds s" "$ok"
 [ "$ok" -eq 0 ] || tail -n 40 "$WORK/out.log" | cut -c1-200 | sed 's/^/      /'
 
 echo "== $pass passed, $fail failed"
