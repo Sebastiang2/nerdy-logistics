@@ -39,6 +39,9 @@ locals {
   name     = "nerdy-dev"
   services = ["payment", "booking", "shipment", "tracking"]
 
+  # Each MySQL user and the database it owns. The customer page, web, owns customer (D-32).
+  databases = merge({ for service in local.services : service => service }, { web = "customer" })
+
   # Must match the namespace the Helm charts are installed in, or the identities will not be trusted.
   namespace = "nerdy-logistics"
 
@@ -50,9 +53,14 @@ locals {
       secrets         = ["mysql-${service}-password", "rabbitmq-password"]
     } },
     {
+      # The page never uses the broker, so it may not read that password (D-30).
+      web = {
+        service_account = "web"
+        secrets         = ["mysql-web-password"]
+      }
       db-setup = {
         service_account = "db-setup"
-        secrets         = concat(["mysql-admin-password"], [for service in local.services : "mysql-${service}-password"])
+        secrets         = concat(["mysql-admin-password"], [for user in keys(local.databases) : "mysql-${user}-password"])
       }
       rabbitmq = {
         service_account = "rabbitmq"
@@ -131,7 +139,7 @@ module "secrets" {
   admin_object_id          = data.azurerm_client_config.current.object_id
   admin_ips                = var.admin_ips
   allowed_subnet_ids       = [module.network.subnet_ids["aks"]]
-  generated_secrets        = concat(["mysql-admin-password", "rabbitmq-password"], [for service in local.services : "mysql-${service}-password"])
+  generated_secrets        = concat(["mysql-admin-password", "rabbitmq-password"], [for user in keys(local.databases) : "mysql-${user}-password"])
   rotation                 = local.secret_rotation
   purge_protection_enabled = false # Dev only, so destroy can remove the vault. Keep it on in staging and prod.
   tags                     = merge(local.common_tags, { workload = "secrets" })
@@ -156,7 +164,7 @@ module "mysql" {
   mysql_version                  = "8.4"             # Same as the local tests. RDS offers 8.4 too.
   sku_name                       = "B_Standard_B1ms" # 1 core and 2 GB, the smallest size with a price in Norway East.
   backup_retention_days          = 7                 # The minimum Azure allows.
-  databases                      = local.services
+  databases                      = values(local.databases)
   administrator_password         = ephemeral.azurerm_key_vault_secret.mysql_admin.value
   administrator_password_version = local.secret_rotation
   tags                           = merge(local.common_tags, { workload = "database" })

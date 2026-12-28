@@ -33,7 +33,7 @@ secrets:
   azureKeyVault:
     name: ""      # the vault
     tenantId: ""
-    # Client ID of each workload's identity: payment, booking, shipment, tracking and db-setup.
+    # Client ID of each workload's identity: payment, booking, shipment, tracking, web and db-setup.
     clientIds: {}
 
 telemetry:

@@ -8,7 +8,7 @@ TF="$ROOT/infrastructure/environments/dev/azure"
 out() { terraform -chdir="$TF" output -raw "$1"; }
 RG=$(out resource_group_name); AKS=$(out aks_cluster_name); REGISTRY=$(out registry_login_server)
 KV=$(out key_vault_name); SERVER=$(out mysql_server_name); HOST=$(out mysql_host)
-SERVICES="payment booking shipment tracking"
+SERVICES="payment booking shipment tracking web"  # the MySQL users; web owns the database customer
 pass=0; fail=0
 check() { if eval "$2" >/dev/null 2>&1; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1"; fail=$((fail+1)); fi; }
 
@@ -19,7 +19,7 @@ check "Public network access is disabled" "[ \"\$(az mysql flexible-server show 
 check "TLS is required" "[ \"\$(az mysql flexible-server parameter show -g $RG -s $SERVER -n require_secure_transport --query value -o tsv)\" = ON ]"
 # shellcheck disable=SC2034 # read by the eval inside check
 DBS=$(az mysql flexible-server db list -g "$RG" -s "$SERVER" --query '[].name' -o tsv)
-for s in $SERVICES; do check "Database $s exists" "grep -qx $s <<< \"\$DBS\""; done
+for s in payment booking shipment tracking customer; do check "Database $s exists" "grep -qx $s <<< \"\$DBS\""; done
 check "Host has no public IP address" "ips=\$(dig +short $HOST) && ! grep -qE '^[0-9.]+\$' <<< \"\$ips\""
 check "Port 3306 cannot be reached from this computer" "! nc -z -G 5 $HOST 3306"
 
@@ -37,9 +37,9 @@ for s in $SECRETS; do
   [ -n "$value" ] && case "$STATE" in *"$value"*) leaked=$((leaked+1)) ;; esac
 done
 unset value STATE
-check "All 5 passwords are in the vault" "[ $present -eq 5 ]"
-check "All 5 passwords are 32 characters" "[ $strong -eq 5 ]"
-check "No password is in the Terraform state" "[ $present -eq 5 ] && [ $leaked -eq 0 ]"
+check "All 6 passwords are in the vault" "[ $present -eq 6 ]"
+check "All 6 passwords are 32 characters" "[ $strong -eq 6 ]"
+check "No password is in the Terraform state" "[ $present -eq 6 ] && [ $leaked -eq 0 ]"
 
 echo "== Copying the MySQL client image into the registry"
 az acr import -n "${REGISTRY%%.*}" --source docker.io/library/mysql:8.4.13 --image mysql:8.4.13 --force -o none

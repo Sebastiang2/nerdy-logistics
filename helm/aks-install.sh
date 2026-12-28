@@ -9,7 +9,8 @@
 # tests/kind/deploy-failure.sh breaks a deploy on purpose and checks that.
 set -uo pipefail
 MODE=$1; NS=$2; CURL_IMAGE=$3
-WORKLOADS="payment booking shipment tracking db-setup rabbitmq"
+SERVICES="payment booking shipment tracking web"
+WORKLOADS="$SERVICES db-setup rabbitmq"
 pass=0; fail=0
 check() { if "${@:2}" >/dev/null 2>&1; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1"; fail=$((fail+1)); fi; }
 k() { kubectl -n "$NS" "$@"; }
@@ -42,6 +43,9 @@ diagnose() {  # diagnose [broken]: "broken" leaves out the logs of the pods that
     case "$name" in journey-*) continue ;; esac
     if [ "$ready" = true ]; then [ "${1:-}" != broken ] || continue; lines=10; else lines=40; fi
     echo "--- log of $name (ready: $ready, restarts: $restarts, waiting: $reason)"
+    # Its own warnings, such as no room on the node or a password that cannot be mounted. The list above
+    # holds the newest events of all pods, so they can be missing there.
+    [ "$ready" = true ] || k get events --field-selector "involvedObject.name=$name,type=Warning" --no-headers 2>&1 | tail -5
     k logs "$name" --tail="$lines" 2>&1 || true
     if [ "$ready" != true ] && [ "$restarts" -gt 0 ]; then
       echo "--- log of $name before its last restart"; k logs "$name" --previous --tail="$lines" 2>&1 || true
@@ -114,7 +118,7 @@ fi
 
 echo "== Checks"
 check "db-setup job completed" k wait --for=condition=complete job/db-setup --timeout=10s
-for s in payment booking shipment tracking; do check "$s is rolled out and ready" k rollout status "deploy/$s" --timeout=10s; done
+for s in $SERVICES; do check "$s is rolled out and ready" k rollout status "deploy/$s" --timeout=10s; done
 check "rabbitmq is rolled out and ready" k rollout status statefulset/rabbitmq --timeout=10s
 # The journeys would only wait for a service that is not running.
 [ "$fail" -eq 0 ] || { diagnose; echo "== $pass passed, $fail failed. The other checks did not run"; exit 1; }
@@ -133,17 +137,17 @@ identities() {
     id=$(k get serviceaccount "$sa" -o jsonpath='{.metadata.annotations.azure\.workload\.identity/client-id}')
     [ -n "$id" ] || return 1; ids="$ids$id"$'\n'
   done
-  [ "$(printf '%s' "$ids" | sort -u | wc -l)" -eq 6 ]
+  [ "$(printf '%s' "$ids" | sort -u | wc -l)" -eq 7 ]
 }
-check "Each of the six workloads has its own Azure identity" identities
-mounted() { [ "$(k get secretproviderclasspodstatuses --no-headers -o custom-columns=M:.status.mounted | grep -cx true)" -ge 5 ]; }
-check "The Key Vault driver mounted the passwords in the five running pods" mounted
+check "Each of the seven workloads has its own Azure identity" identities
+mounted() { [ "$(k get secretproviderclasspodstatuses --no-headers -o custom-columns=M:.status.mounted | grep -cx true)" -ge 6 ]; }
+check "The Key Vault driver mounted the passwords in the six running pods" mounted
 echo "--- Key Vault mounts (pod, SecretProviderClass)"
 k get secretproviderclasspodstatuses -o custom-columns=POD:.status.podName,CLASS:.status.secretProviderClassName,MOUNTED:.status.mounted --no-headers
 
 echo "== Journeys, from a pod inside the cluster"
-out=$(NAMESPACE="$NS" CURL_IMAGE="$CURL_IMAGE" bash ./cluster-journey.sh all 2>&1) || true
-got=0
+out=""; got=0
+for cases in all page; do out+=$(NAMESPACE="$NS" CURL_IMAGE="$CURL_IMAGE" bash ./cluster-journey.sh "$cases" 2>&1)$'\n' || true; done
 while IFS= read -r line; do
   case "$line" in
     "PASS  "*) echo "$line"; pass=$((pass+1)); got=$((got+1)) ;;
@@ -151,7 +155,7 @@ while IFS= read -r line; do
     "      "*) echo "$line" ;;
   esac
 done <<< "$out"
-if [ "$got" -lt 4 ]; then echo "FAIL  expected 4 journey results, got $got:"; echo "      ${out//$'\n'/$'\n'      }"; fail=$((fail+1)); fi
+if [ "$got" -lt 5 ]; then echo "FAIL  expected 5 journey results, got $got:"; echo "      ${out//$'\n'/$'\n'      }"; fail=$((fail+1)); fi
 
 if [ "$fail" -eq 0 ]; then echo "--- pods"; k get pods -o wide; else diagnose; fi
 echo "== $pass passed, $fail failed"

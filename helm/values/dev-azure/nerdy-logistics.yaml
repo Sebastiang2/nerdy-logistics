@@ -8,9 +8,14 @@ database:
   # connection times out (docs/17, D-27).
   checkCertificateRevocation: false
 
-# The customer page is left out until its database, password and identity exist in Azure (docs/17, D-28 step 2).
 services:
-  web: null
+  web:
+    # The test pod with this label may open the customer page, and nothing behind it. The page has no
+    # public address before the gateway comes in step 5 (docs/17, D-28).
+    clients:
+      - podSelector:
+          matchLabels:
+            nerdy-logistics.io/page-client: "true"
 
 dbSetup:
   sslMode: VERIFY_IDENTITY
@@ -20,7 +25,7 @@ secrets:
 
 networkPolicy:
   apiClients:
-    # The in-cluster journey test (tests/smoke/cluster-journey.sh). The ingress controller comes later.
+    # The in-cluster journey test (tests/smoke/cluster-journey.sh). The gateway reaches only the page.
     - podSelector:
         matchLabels:
           nerdy-logistics.io/api-client: "true"
