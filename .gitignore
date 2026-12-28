@@ -13,7 +13,8 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
-# .terraform.lock.hcl is committed on purpose
+# .terraform.lock.hcl is committed on purpose for each root, not for modules
+infrastructure/modules/**/.terraform.lock.hcl
 
 # Secrets and local credentials
 .env

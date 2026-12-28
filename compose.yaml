@@ -1,0 +1,91 @@
+# Local testing only. The cloud uses Azure MySQL and a broker in AKS.
+# Copy .env.example to .env first, then: docker compose up --build
+name: nerdy-logistics
+
+x-service: &service
+  restart: unless-stopped
+  depends_on:
+    mysql:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+
+services:
+  mysql:
+    # The init script is copied into the image. Mounting it from macOS fails: Docker Desktop
+    # shares it in a way that looks executable but cannot be run.
+    build:
+      context: services/local
+      dockerfile_inline: |
+        FROM mysql:8.4.13
+        COPY --chmod=644 mysql-init.sh /docker-entrypoint-initdb.d/init.sh
+    environment:
+      MYSQL_ROOT_PASSWORD: ${LOCAL_DB_ROOT_PASSWORD:?copy .env.example to .env}
+      LOCAL_DB_PASSWORD: ${LOCAL_DB_PASSWORD:?copy .env.example to .env}
+    ports:
+      - "127.0.0.1:3306:3306"
+    healthcheck:
+      # Uses TCP, which only opens after the init script has finished.
+      test: ["CMD-SHELL", "mysql -h127.0.0.1 -utracking -p$$LOCAL_DB_PASSWORD -e 'SELECT 1' tracking"]
+      interval: 5s
+      retries: 30
+
+  rabbitmq:
+    image: rabbitmq:4.2.9-management
+    environment:
+      RABBITMQ_DEFAULT_USER: nerdy
+      RABBITMQ_DEFAULT_PASS: ${LOCAL_RABBITMQ_PASSWORD:?copy .env.example to .env}
+    ports:
+      - "127.0.0.1:15672:15672" # management page: http://localhost:15672
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      retries: 30
+
+  payment:
+    <<: *service
+    build: { context: ., dockerfile: services/Dockerfile, target: payment }
+    environment:
+      ConnectionStrings__Database: Server=mysql;Database=payment;User ID=payment;Password=${LOCAL_DB_PASSWORD}
+      Messaging__Uri: amqp://nerdy:${LOCAL_RABBITMQ_PASSWORD}@rabbitmq:5672/
+    ports:
+      - "127.0.0.1:8081:8080"
+
+  booking:
+    <<: *service
+    build: { context: ., dockerfile: services/Dockerfile, target: booking }
+    environment:
+      ConnectionStrings__Database: Server=mysql;Database=booking;User ID=booking;Password=${LOCAL_DB_PASSWORD}
+      Messaging__Uri: amqp://nerdy:${LOCAL_RABBITMQ_PASSWORD}@rabbitmq:5672/
+    ports:
+      - "127.0.0.1:8082:8080"
+
+  shipment:
+    <<: *service
+    build: { context: ., dockerfile: services/Dockerfile, target: shipment }
+    environment:
+      ConnectionStrings__Database: Server=mysql;Database=shipment;User ID=shipment;Password=${LOCAL_DB_PASSWORD}
+      Messaging__Uri: amqp://nerdy:${LOCAL_RABBITMQ_PASSWORD}@rabbitmq:5672/
+    ports:
+      - "127.0.0.1:8083:8080"
+
+  tracking:
+    <<: *service
+    build: { context: ., dockerfile: services/Dockerfile, target: tracking }
+    environment:
+      ConnectionStrings__Database: Server=mysql;Database=tracking;User ID=tracking;Password=${LOCAL_DB_PASSWORD}
+      Messaging__Uri: amqp://nerdy:${LOCAL_RABBITMQ_PASSWORD}@rabbitmq:5672/
+    ports:
+      - "127.0.0.1:8084:8080"
+
+  # The customer page: the only part a customer sees. It calls the four services above.
+  web:
+    build: { context: ., dockerfile: services/Dockerfile, target: web }
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Database: Server=mysql;Database=customer;User ID=web;Password=${LOCAL_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:8080:8080"

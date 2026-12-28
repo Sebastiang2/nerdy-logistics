@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- Tests do not need to pass a cancellation token to every call. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <PackageReference Include="Dapper" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../services/Payment/Payment.csproj" />
+    <ProjectReference Include="../../services/Booking/Booking.csproj" />
+    <ProjectReference Include="../../services/Shipment/Shipment.csproj" />
+    <ProjectReference Include="../../services/Tracking/Tracking.csproj" />
+    <ProjectReference Include="../../services/Web/Web.csproj" />
+    <None Include="../../services/local/mysql-init.sh" Link="mysql-init.sh" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

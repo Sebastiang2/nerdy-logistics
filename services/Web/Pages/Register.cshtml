@@ -1,0 +1,18 @@
+@page "/ny-konto"
+@model RegisterModel
+@{ ViewData["Title"] = "Ny konto"; }
+<h1>Ny konto</h1>
+<form method="post">
+    <div class="error" role="alert" asp-validation-summary="ModelOnly"></div>
+    <label asp-for="Name">Navn</label>
+    <input asp-for="Name" autocomplete="name" maxlength="100" required>
+    <span class="error" asp-validation-for="Name"></span>
+    <label asp-for="Email">E-post</label>
+    <input asp-for="Email" type="email" autocomplete="email" maxlength="254" required>
+    <span class="error" asp-validation-for="Email"></span>
+    <label asp-for="Password">Passord (minst 10 tegn)</label>
+    <input asp-for="Password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required>
+    <span class="error" asp-validation-for="Password"></span>
+    <button>Opprett konto</button>
+</form>
+<p>Vi lagrer navnet, e-posten og en hash av passordet, ikke selve passordet. Har du konto? <a href="/logg-inn">Logg inn</a>.</p>

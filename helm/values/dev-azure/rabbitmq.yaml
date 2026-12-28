@@ -1,0 +1,5 @@
+# Azure dev. helm/deploy-azure-dev.sh adds the registry, the Key Vault, the tenant and the client ID.
+# The disk uses the AKS default storage class (managed-csi). Nothing here is secret.
+
+secrets:
+  provider: azureKeyVault

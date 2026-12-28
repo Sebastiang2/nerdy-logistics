@@ -1,0 +1,64 @@
+# Checks the Terraform code. It never initialises a backend or logs in to a cloud,
+# so it needs no secrets and cannot change anything. Planning and applying stay manual for now (D-20).
+name: Infrastructure
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Tools are pinned by digest. Keep them in step with the other workflows and with local testing.
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  validate:
+    name: Terraform format and validate
+    # A pull request from this repository was already checked by its push; only forks run again.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.14.3
+          terraform_wrapper: false
+      - name: Format and validate every root and module
+        run: infrastructure/validate.sh
+
+  scan:
+    name: Trivy misconfiguration scan (Terraform and Helm)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Terraform - fail on HIGH or CRITICAL findings that .trivyignore.yaml does not accept
+        run: >-
+          docker run --rm -v "$PWD:/src:ro" -w /src "$TRIVY_IMAGE"
+          config --quiet --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore.yaml infrastructure
+      # The charts need values to render. The kind test values are the ones that are tested.
+      - name: Helm - fail on HIGH or CRITICAL findings that .trivyignore.yaml does not accept
+        if: always()
+        run: >-
+          docker run --rm -v "$PWD:/src:ro" -w /src "$TRIVY_IMAGE"
+          config --quiet --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore.yaml
+          --helm-values tests/kind/nerdy-logistics.values.yaml --helm-set image.tag=ci helm
+      - name: List every finding, including accepted and lower ones (report only)
+        if: always()
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src "$TRIVY_IMAGE" config --quiet --format table infrastructure
+          docker run --rm -v "$PWD:/src:ro" -w /src "$TRIVY_IMAGE" config --quiet --format table \
+            --helm-values tests/kind/nerdy-logistics.values.yaml --helm-set image.tag=ci helm

@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+.git/
+.env
+infrastructure/
+docs/
+tests/
+helm/
+runbooks/

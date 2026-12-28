@@ -1,0 +1,10 @@
+# Accepted Trivy findings. Each entry names the decision that accepts the risk (docs/17-decision-log.md).
+# CI fails on any other HIGH or CRITICAL finding. Remove an entry when its decision is reversed.
+misconfigurations:
+  - id: AZU-0012
+    paths:
+      - "bootstrap/main.tf"
+    statement: >-
+      D-19: while the project is a test, the state storage accepts any network.
+      Every request still needs an Entra ID login with a role on the account; account keys
+      and anonymous access are off. Listing addresses in admin_ips turns the Deny rule back on.

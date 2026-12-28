@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/services/">
+    <Project Path="services/Booking/Booking.csproj" />
+    <Project Path="services/BuildingBlocks/BuildingBlocks.csproj" />
+    <Project Path="services/Payment/Payment.csproj" />
+    <Project Path="services/Shipment/Shipment.csproj" />
+    <Project Path="services/Tracking/Tracking.csproj" />
+    <Project Path="services/Web/Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/IntegrationTests/IntegrationTests.csproj" />
+    <Project Path="tests/UnitTests/UnitTests.csproj" />
+  </Folder>
+</Solution>

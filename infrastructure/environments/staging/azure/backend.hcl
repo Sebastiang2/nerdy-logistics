@@ -1,4 +1,3 @@
-# Replace the account name after bootstrap. It must be globally unique.
-storage_account_name = "REPLACE_AFTER_BOOTSTRAP"
+storage_account_name = "stnerdytfstate8561"
 container_name       = "tfstate-staging"
 key                  = "azure/platform.tfstate"

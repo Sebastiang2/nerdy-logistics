@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nerdy-logistics:event:BookingFailed:v1",
+  "title": "BookingFailed v1",
+  "description": "A paid booking cannot be fulfilled. Published by Booking, consumed by Payment for the refund.",
+  "type": "object",
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "const": "BookingFailed"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "(Z|\\+00:00)$"
+    },
+    "correlationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "description": "Stable journey ID, shared by every event in one customer journey."
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "paymentReference": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Payment reference."
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "OUTSIDE_DELIVERY_AREA",
+            "OVER_WEIGHT_LIMIT"
+          ]
+        }
+      },
+      "required": [
+        "paymentReference",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "occurredAt",
+    "correlationId",
+    "payload"
+  ],
+  "additionalProperties": false
+}

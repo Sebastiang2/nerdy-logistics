@@ -1,0 +1,6 @@
+apiVersion: v2
+name: rabbitmq
+description: A single RabbitMQ node for dev and tests. Production runs RabbitMQ on private VMs (docs/02, D-22).
+type: application
+version: 0.1.0
+appVersion: "4.2.9"

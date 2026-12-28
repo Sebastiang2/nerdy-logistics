@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+  labels:
+    {{- include "rabbitmq.labels" . | nindent 4 }}
+data:
+  # Replaces the image's conf.d, whose defaults let the guest user in from any address.
+  10-nerdy.conf: |
+    loopback_users.guest = true
+    log.console = true
+    listeners.tcp.default = 5672
+    management.tcp.port = 15672
+    # RabbitMQ cannot always see the container's memory limit, so it is told.
+    total_memory_available_override_value = {{ mul .Values.memoryMiB 1048576 }}
+    vm_memory_high_watermark.relative = 0.6
+    disk_free_limit.absolute = 256MB
+  enabled_plugins: |
+    [rabbitmq_management,rabbitmq_prometheus].

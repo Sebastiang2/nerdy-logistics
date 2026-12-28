@@ -30,6 +30,132 @@ This is the implementation blueprint for the Cloud Infrastructure semester proje
 | docs/15-report-references.md | Submission checklist, remaining decisions and primary sources |
 | docs/16-implementation-contracts.md | Event contracts, ownership and acceptance tests |
 | docs/17-decision-log.md | Decisions made during the build, cost rules and open questions |
+| docs/cloud-infrastructure-project-context.md | The course brief: scenario, report sections, grading rubric and evidence checklist |
+
+## Run locally
+
+Needs Docker Desktop and the .NET 10 SDK. MySQL and RabbitMQ run in containers for local testing only; the cloud uses managed services.
+
+```bash
+cp .env.example .env                              # then change the three passwords
+docker compose up -d --build --wait               # MySQL, RabbitMQ, the four services and the customer page
+tests/smoke/local-journey.sh                      # delivery: 2.5 kg from 0150 Oslo to 5003 Bergen
+tests/smoke/local-journey.sh return 5003 0150     # a customer returns a parcel
+tests/smoke/local-journey.sh delivery 0150 9170   # Svalbard is outside the delivery area: refunded
+tests/smoke/local-journey.sh delivery 0150 5003 40  # over 35 kg: refunded
+docker compose down -v                            # stop and delete the local data
+```
+
+A local database created before the customer page existed has no customer database. Run `docker compose down -v` once, which deletes the local test data, and start again.
+
+A customer books and pays for one parcel. The parcel is a delivery, or a return to a shop:
+
+```bash
+curl -X POST localhost:8081/payments -H 'Content-Type: application/json' -d '{
+  "customerReference": "cust-demo", "bookingType": "delivery",
+  "senderPostcode": "0150", "recipientPostcode": "5003", "weightKg": 2.5,
+  "amountMinor": 12900, "currency": "NOK"}'
+```
+
+Booking refuses a postcode outside the delivery area or a parcel over 35 kg, and Payment refunds the payment. Otherwise Shipment creates a consignment number such as `NL675545955408`, and Tracking shows the parcel's history under that number. The delivery area and the weight limit are synthetic (docs/17, D-15).
+
+| Service | Address | Endpoints |
+| --- | --- | --- |
+| Customer page (web) | http://localhost:8080 | `/`, `/spor?nummer=`, `/ny-konto` and `/logg-inn`, in Norwegian. The only part a customer sees (D-30) |
+| Payment | http://localhost:8081 | `POST /payments`, `GET /payments/{paymentReference}` |
+| Booking | http://localhost:8082 | `GET /bookings/{bookingId}`, `GET /bookings?paymentReference=` |
+| Shipment | http://localhost:8083 | `GET /shipments?bookingId=` |
+| Tracking | http://localhost:8084 | `GET /tracking/{consignmentNumber}` |
+| RabbitMQ admin | http://localhost:15672 | User `nerdy`, password from `.env` |
+
+Payment is simulated: no provider is called and no money moves. Send `"simulatedOutcome": "failed"` for a declined payment, and an `Idempotency-Key` header to make retries safe. Every service has `/health/live` and `/health/ready`.
+
+Tests:
+
+```bash
+dotnet test --project tests/UnitTests/UnitTests.csproj                # contracts and validation
+dotnet test --project tests/IntegrationTests/IntegrationTests.csproj  # docs/16 acceptance tests, needs Docker
+```
+
+## Run on Kubernetes locally (kind)
+
+The Helm charts are tested on a local kind cluster before they go to AKS. It needs Docker Desktop, kind 0.33.0, Helm 4.3.3 and kubectl (tested with 1.36.1). It is free.
+
+```bash
+tests/kind/kind-journey.sh          # create the cluster, build the images, install, run 21 checks (about 3 minutes)
+KUBE_CONTEXT=kind-nerdy-logistics tests/helm/render-azure.sh  # check the Azure variant of the charts (13 checks)
+tests/kind/kind-journey.sh delete   # delete the cluster
+```
+
+| Chart | What it installs |
+| --- | --- |
+| `helm/rabbitmq` | One RabbitMQ node with its own disk, for dev and tests. Production runs RabbitMQ on private VMs (D-22) |
+| `helm/nerdy-logistics` | The four services, each with its own service account, Service and network policy. A job that runs before every install and upgrade creates each service's MySQL user (D-24) |
+
+The services read their passwords from files in `/run/secrets/nerdy-logistics`, never from the pod spec or the Helm values (D-23). In kind the files come from Kubernetes Secrets that the script generates. In Azure the Key Vault CSI driver writes them, signed in as the workload's own identity, and Kubernetes keeps no copy (D-25). The MySQL in `tests/kind/mysql.yaml` is a test stand-in only, like the one in compose. The real databases are in Azure MySQL.
+
+The script checks that the pods are ready under the restricted Pod Security Standard, that deliveries and returns reach tracking, and that refused parcels are refunded. The journeys run from a pod inside the cluster (`tests/smoke/cluster-journey.sh`), the same way as in AKS. It also checks that a deleted pod comes back, that Booking leaves its Service while MySQL is down, and that network policies refuse unlisted pods.
+
+`tests/helm/render-azure.sh` needs no Azure. It renders both charts with the Azure values (`helm/values/dev-azure/`) and made-up values in place of `terraform output` (`tests/helm/*.azure-placeholders.yaml`). It checks that every pod gets its passwords from Key Vault as its own identity, verifies the MySQL certificate, and pulls only from the registry. With `KUBE_CONTEXT` set, the kind API server also validates every manifest against the restricted Pod Security Standard.
+
+## Run in Azure (dev)
+
+Copy `terraform.tfvars.example` to `terraform.tfvars` in `infrastructure/environments/dev/azure` and fill it in. With `admin_ips = []` Terraform works from any network, and your Entra ID login is what lets you in. List your IPv4 address there to lock Key Vault to it. Check that `az account show` names the project subscription, then:
+
+```bash
+cd infrastructure/environments/dev/azure
+terraform apply                          # network, AKS, registry, Key Vault, MySQL and identities, 15 minutes
+../../../../tests/smoke/aks-smoke.sh     # checks the cluster
+../../../../tests/smoke/azure-data-smoke.sh  # checks Key Vault and MySQL
+../../../../helm/deploy-azure-dev.sh     # builds, pushes and installs the services and RabbitMQ, then checks
+../../../../helm/deploy-azure-dev.sh test    # runs the checks and journeys again
+terraform destroy                        # always at the end of a session
+```
+
+`helm/deploy-azure-dev.sh` stops unless `az` is set to Azure subscription 1 and the cluster is running. Then it:
+
+1. Copies the pinned MySQL, RabbitMQ and curl images into the registry and checks that their digests match. AKS pulls only from the registry.
+2. Builds the four service images for the AKS nodes (linux/amd64) and pushes them. The tag is the commit, plus `-dirty-<time>` when there are uncommitted changes, so a tag never changes content.
+3. Writes the values that come from `terraform output`: the registry, the MySQL host, the vault, the tenant and the client IDs. None of them is secret.
+4. Runs `helm/aks-install.sh` inside the cluster through `az aks command invoke`, because the API is private. That script installs both charts, waits for db-setup and the rollouts, and runs 15 checks. These include that the namespace holds no Kubernetes Secret apart from Helm's own records, that each of the six workloads has its own identity, that Key Vault mounted the passwords, and the four journeys.
+
+No password passes through the script. The first full run in Azure passed 15 of 15 in about 2 minutes (docs/17). With the app running, the single node has room for one `az aks command invoke` at a time, so do not use Run command in the portal while the script runs. In Azure the services skip only the online certificate revocation check, because they have no internet access. The certificate chain and host name are still checked (D-27).
+
+While it exists, dev costs about 3.10 NOK an hour: AKS about 2.80 and MySQL about 0.26. Terraform generates the database and RabbitMQ passwords and keeps them only in Key Vault, never in the state. Each workload in the cluster gets its own Azure identity, which may read only its own passwords (D-25). These identities cost nothing. See docs/17-decision-log.md for decisions and test results.
+
+## Continuous integration
+
+GitHub Actions runs three workflows on every push, on pull requests from forks, and on demand. None of them has cloud credentials, so none can plan, apply or deploy (D-20). A workflow fails when any of its checks fails.
+
+| Workflow | Job | Fails when |
+| --- | --- | --- |
+| Infrastructure | Terraform format and validate | Code is not formatted, a root does not match its lock file, or any root or module is invalid (`infrastructure/validate.sh`) |
+| Infrastructure | Trivy misconfiguration scan | Trivy finds a HIGH or CRITICAL misconfiguration in the Terraform code or the Helm charts that `.trivyignore.yaml` does not accept. All findings are listed afterwards |
+| Services | Build and test | A locked package changed, the build has a warning, or a unit or acceptance test fails |
+| Services | Deploy to kind and test | `helm lint` fails, any of the 21 checks in `tests/kind/kind-journey.sh` fails on a throwaway kind cluster, or any of the 13 checks of the Azure variant in `tests/helm/render-azure.sh` fails |
+| Services | Build and scan images | An image does not build, or has a HIGH or CRITICAL vulnerability with a fix available |
+| Repository | Workflows, scripts and secrets | actionlint or ShellCheck reports a problem, or Trivy finds something that looks like a secret |
+
+Every action, tool image and downloaded tool (kind, Helm, kubectl) is pinned to a commit, image digest or checksum.
+
+To run the same checks locally:
+
+```bash
+infrastructure/validate.sh
+trivy config --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore.yaml infrastructure
+trivy config --severity HIGH,CRITICAL --exit-code 1 --helm-values tests/kind/nerdy-logistics.values.yaml --helm-set image.tag=ci helm
+tests/kind/kind-journey.sh
+KUBE_CONTEXT=kind-nerdy-logistics tests/helm/render-azure.sh
+```
+
+An accepted finding belongs in `.trivyignore.yaml` with the decision that accepts it.
+
+Run the secret scan locally only on what Git would commit, as CI does. The working folder also holds local Terraform state, which Git ignores and which contains storage account keys:
+
+```bash
+D=$(mktemp -d); git ls-files -co --exclude-standard -z | xargs -0 tar -cf - | tar -xf - -C "$D"
+trivy fs --scanners secret --exit-code 1 "$D"; rm -rf "$D"
+```
 
 ## Scope of this handoff
 

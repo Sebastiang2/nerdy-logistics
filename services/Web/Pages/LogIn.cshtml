@@ -1,0 +1,15 @@
+@page "/logg-inn"
+@model LogInModel
+@{ ViewData["Title"] = "Logg inn"; }
+<h1>Logg inn</h1>
+<form method="post">
+    <div class="error" role="alert" asp-validation-summary="ModelOnly"></div>
+    <label asp-for="Email">E-post</label>
+    <input asp-for="Email" type="email" autocomplete="username" maxlength="254" required>
+    <span class="error" asp-validation-for="Email"></span>
+    <label asp-for="Password">Passord</label>
+    <input asp-for="Password" type="password" autocomplete="current-password" maxlength="128" required>
+    <span class="error" asp-validation-for="Password"></span>
+    <button>Logg inn</button>
+</form>
+<p>Ny kunde? <a href="/ny-konto">Opprett konto</a>.</p>
