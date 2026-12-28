@@ -83,7 +83,7 @@ The Helm charts are tested on a local kind cluster before they go to AKS. It nee
 
 ```bash
 tests/kind/kind-journey.sh          # create the cluster, build the images, install, run 32 checks (about 3 minutes)
-KUBE_CONTEXT=kind-nerdy-logistics tests/helm/render-azure.sh  # check the Azure variant of the charts (13 checks)
+KUBE_CONTEXT=kind-nerdy-logistics tests/helm/render-azure.sh  # check the Azure variant of the charts (14 checks)
 tests/kind/kind-journey.sh delete   # delete the cluster
 ```
 
@@ -144,7 +144,7 @@ GitHub Actions runs three workflows on every push, on pull requests from forks, 
 | Infrastructure | Terraform format and validate | Code is not formatted, a root does not match its lock file, or any root or module is invalid (`infrastructure/validate.sh`) |
 | Infrastructure | Trivy misconfiguration scan | Trivy finds a HIGH or CRITICAL misconfiguration in the Terraform code or the Helm charts that `.trivyignore.yaml` does not accept. All findings are listed afterwards |
 | Services | Build and test | A locked package changed, the build has a warning, or a unit or acceptance test fails |
-| Services | Deploy to kind and test | `helm lint` fails, any of the 32 checks in `tests/kind/kind-journey.sh` fails on a throwaway kind cluster, or any of the 13 checks of the Azure variant in `tests/helm/render-azure.sh` fails |
+| Services | Deploy to kind and test | `helm lint` fails, any of the 32 checks in `tests/kind/kind-journey.sh` fails on a throwaway kind cluster, or any of the 14 checks of the Azure variant in `tests/helm/render-azure.sh` fails |
 | Services | Build and scan images | An image does not build, or has a HIGH or CRITICAL vulnerability with a fix available |
 | Repository | Workflows, scripts and secrets | actionlint or ShellCheck reports a problem, or Trivy finds something that looks like a secret |
 
