@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Installs the Helm charts on a local kind cluster and checks them against docs/06:
-# pods become ready, parcels flow end to end, pods recover after a restart, a failed readiness
+# pods become ready, parcels flow end to end, also through the customer page, pods recover after a restart, a failed readiness
 # check takes a pod out of its Service, and network policies refuse unlisted pods.
 # Free: everything runs in Docker Desktop.
 #
 #   tests/kind/kind-journey.sh          create the cluster if needed, deploy, test
 #   tests/kind/kind-journey.sh delete   delete the cluster
+#
+# CLUSTER=name uses another cluster than nerdy-logistics.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-CLUSTER=nerdy-logistics; CTX=kind-$CLUSTER; NS=nerdy-logistics
-SERVICES="payment booking shipment tracking"
+CLUSTER=${CLUSTER:-nerdy-logistics}; CTX=kind-$CLUSTER; NS=nerdy-logistics
+SERVICES="payment booking shipment tracking web"
 CURL_IMAGE=curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
 
 if [ "${1:-}" = delete ]; then kind delete cluster --name "$CLUSTER"; exit 0; fi
@@ -44,11 +46,15 @@ if ! k get secret db-setup-secrets >/dev/null 2>&1; then
   args=(--from-file=admin-password="$dir/admin")
   for s in $SERVICES; do
     args+=(--from-file="$s-password=$dir/$s")
-    k create secret generic "$s-secrets" \
-      --from-file=Database__Password="$dir/$s" --from-file=Messaging__Password="$dir/rabbitmq" >/dev/null
+    own=(--from-file=Database__Password="$dir/$s")
+    [ "$s" = web ] || own+=(--from-file=Messaging__Password="$dir/rabbitmq")  # the customer page has no broker access
+    k create secret generic "$s-secrets" "${own[@]}" >/dev/null
   done
   k create secret generic db-setup-secrets "${args[@]}" >/dev/null
   rm -rf "$dir"; echo "created"
+elif ! k get secret web-secrets >/dev/null 2>&1; then
+  echo "This cluster is from before the customer page, so it lacks the customer database and password." >&2
+  echo "Delete it and run again: CLUSTER=$CLUSTER tests/kind/kind-journey.sh delete" >&2; exit 1
 else
   echo "already there"
 fi
@@ -91,13 +97,21 @@ run_journeys() {  # run_journeys all|quick EXPECTED [PREFIX]
 }
 echo "== Journeys, from a pod inside the cluster"
 run_journeys all 4
+run_journeys page 1
 
 echo "== Restart: Shipment is deleted and must come back and keep working"
 old=$(k get pod -l app.kubernetes.io/name=shipment -o name)
-k delete "$old" --wait=false >/dev/null
+k delete "$old" --wait=false >/dev/null || true
 check "Shipment is replaced and ready again after its pod was deleted" \
   "k wait --for=delete $old --timeout=120s && k rollout status deploy/shipment --timeout=180s"
 run_journeys quick 1 "After the restart: "
+
+echo "== Restart: the customer page is replaced, and a new customer can use it"
+old=$(k get pod -l app.kubernetes.io/name=web -o name)
+k delete "$old" --wait=false >/dev/null || true
+check "The customer page is replaced and ready again after its pod was deleted" \
+  "k wait --for=delete $old --timeout=120s && k rollout status deploy/web --timeout=180s"
+run_journeys page 1 "After the restart: "
 
 echo "== Readiness: MySQL is stopped, so Booking must leave its Service, and return after"
 ready_endpoints() {
@@ -116,29 +130,55 @@ check "Booking is ready again when MySQL is back" \
   "k rollout status statefulset/mysql --timeout=180s && until_ready_endpoints 1 60"
 
 echo "== Network policies"
-probe() {  # probe NAME LABELS URL: exit 0 if the URL answered
+probe() {  # probe NAME LABELS URL: curl's exit code, so 0 if the URL answered, or 99 if curl never finished
   local overrides
   overrides=$(cat <<JSON
 {"metadata":{"labels":{$2}},"spec":{"automountServiceAccountToken":false,
  "securityContext":{"runAsNonRoot":true,"runAsUser":100,"seccompProfile":{"type":"RuntimeDefault"}},
- "containers":[{"name":"probe","image":"$CURL_IMAGE","args":["-fsS","-m","5","-o","/dev/null","$3"],
+ "containers":[{"name":"probe","image":"$CURL_IMAGE","args":["-fsS","--http0.9","-m","5","-o","/dev/null","$3"],
   "securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}
 JSON
 )
   k delete pod "$1" --ignore-not-found >/dev/null
   k run "$1" --image="$CURL_IMAGE" --restart=Never --overrides="$overrides" >/dev/null
-  local rc=1 phase
+  local rc=99 phase
   for _ in $(seq 1 60); do
     phase=$(k get pod "$1" -o jsonpath='{.status.phase}' 2>/dev/null || true)
-    case "$phase" in Succeeded) rc=0; break ;; Failed) break ;; esac
+    case "$phase" in
+      Succeeded|Failed) rc=$(k get pod "$1" -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}'); break ;;
+    esac
     sleep 1
   done
-  k delete pod "$1" --wait=false >/dev/null; return $rc
+  k delete pod "$1" --wait=false >/dev/null; return "${rc:-99}"
 }
-check "A listed API client can call Payment" "probe probe-allowed '\"nerdy-logistics.io/api-client\":\"true\"' http://payment:8080/health/live"
-check "An unlisted pod cannot call Payment" "! probe probe-denied '\"test\":\"denied\"' http://payment:8080/health/live"
-check "An unlisted pod cannot reach the RabbitMQ management API" "! probe probe-broker '\"test\":\"denied\"' http://rabbitmq:15672/"
-check "A listed API client cannot reach the RabbitMQ management API" "! probe probe-broker2 '\"nerdy-logistics.io/api-client\":\"true\"' http://rabbitmq:15672/"
+# A network policy drops the packets, so curl times out (28). Anything else, such as a name that does
+# not exist or a probe that never ran, does not show that the policy works.
+blocked() { local rc=0; probe "$@" || rc=$?; [ "$rc" -eq 28 ]; }
+# The probes do not depend on each other, so they run at the same time. Each leaves its line in a file.
+lines=$(mktemp -d); probes=0
+probe_check() { probes=$((probes+1)); ( pass=0; fail=0; check "$@" > "$lines/$(printf %02d "$probes")" ) & }
+probe_check "A listed API client can call Payment" "probe probe-allowed '\"nerdy-logistics.io/api-client\":\"true\"' http://payment:8080/health/live"
+probe_check "An unlisted pod cannot call Payment" "blocked probe-denied '\"test\":\"denied\"' http://payment:8080/health/live"
+probe_check "An unlisted pod cannot reach the RabbitMQ management API" "blocked probe-broker '\"test\":\"denied\"' http://rabbitmq:15672/"
+probe_check "A listed API client cannot reach the RabbitMQ management API" "blocked probe-broker2 '\"nerdy-logistics.io/api-client\":\"true\"' http://rabbitmq:15672/"
 
-echo "== $pass passed, $fail failed. Delete the cluster with: tests/kind/kind-journey.sh delete"
+# A probe with a workload's own labels gets that workload's network policy. RabbitMQ answers a plain
+# request on 5672 with 8 bytes, its AMQP version, and hangs up: curl gives 56, or 0 if it closes nicely.
+answers_amqp() { local rc=0; probe "$@" || rc=$?; [ "$rc" -eq 56 ] || [ "$rc" -eq 0 ]; }
+own_labels() { echo "\"app.kubernetes.io/name\":\"$1\",\"app.kubernetes.io/instance\":\"nerdy-logistics\",\"app.kubernetes.io/part-of\":\"nerdy-logistics\""; }
+PAGE_CLIENT='"nerdy-logistics.io/page-client":"true"'
+probe_check "A listed page client can open the customer page" "probe probe-page '$PAGE_CLIENT' http://web:8080/health/live"
+probe_check "An unlisted pod cannot open the customer page" "blocked probe-page2 '\"test\":\"denied\"' http://web:8080/health/live"
+probe_check "A page client cannot go around the page to Payment" "blocked probe-page3 '$PAGE_CLIENT' http://payment:8080/health/live"
+probe_check "The customer page can call Payment" "probe probe-web '$(own_labels web)' http://payment:8080/health/live"
+probe_check "Payment can reach the broker" "answers_amqp probe-amqp '$(own_labels payment)' http://rabbitmq:5672/"
+probe_check "The customer page cannot reach the broker" "blocked probe-amqp2 '$(own_labels web)' http://rabbitmq:5672/"
+probe_check "Payment cannot call Booking: services talk only through events" "blocked probe-api '$(own_labels payment)' http://booking:8080/health/live"
+wait
+for line in "$lines"/*; do
+  cat "$line"; if grep -q '^PASS' "$line"; then pass=$((pass+1)); else fail=$((fail+1)); fi
+done
+rm -rf "$lines"
+
+echo "== $pass passed, $fail failed. Delete the cluster with: CLUSTER=$CLUSTER tests/kind/kind-journey.sh delete"
 [ "$fail" -eq 0 ]

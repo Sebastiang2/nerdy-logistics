@@ -105,7 +105,7 @@ fi
 
 # command invoke takes a flat folder: the files land beside each other in the command pod.
 cp "$ROOT/helm/aks-install.sh" "$ROOT/tests/smoke/cluster-journey.sh" "$ROOT/tests/smoke/journeys.sh" \
-   "$ROOT/tests/smoke/local-journey.sh" "$WORK/"
+   "$ROOT/tests/smoke/local-journey.sh" "$ROOT/tests/smoke/customer-journey.sh" "$WORK/"
 
 echo "== Inside the cluster (through az aks command invoke)"
 # Started without waiting, then polled by its ID. Waiting inside az returned after 5 minutes with

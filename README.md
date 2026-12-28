@@ -82,19 +82,29 @@ dotnet test --project tests/IntegrationTests/IntegrationTests.csproj  # docs/16 
 The Helm charts are tested on a local kind cluster before they go to AKS. It needs Docker Desktop, kind 0.33.0, Helm 4.3.3 and kubectl (tested with 1.36.1). It is free.
 
 ```bash
-tests/kind/kind-journey.sh          # create the cluster, build the images, install, run 21 checks (about 3 minutes)
+tests/kind/kind-journey.sh          # create the cluster, build the images, install, run 32 checks (about 3 minutes)
 KUBE_CONTEXT=kind-nerdy-logistics tests/helm/render-azure.sh  # check the Azure variant of the charts (13 checks)
 tests/kind/kind-journey.sh delete   # delete the cluster
 ```
 
+To open the customer page from the cluster, run this and go to http://localhost:8090. It goes around the network policies, so it is for looking only:
+
+```bash
+kubectl --context kind-nerdy-logistics -n nerdy-logistics port-forward svc/web 8090:8080
+```
+
+A cluster made before the customer page lacks its database. The script says so and stops; delete that cluster and run again. `CLUSTER=name` in front of the script uses another cluster.
+
 | Chart | What it installs |
 | --- | --- |
 | `helm/rabbitmq` | One RabbitMQ node with its own disk, for dev and tests. Production runs RabbitMQ on private VMs (D-22) |
-| `helm/nerdy-logistics` | The four services, each with its own service account, Service and network policy. A job that runs before every install and upgrade creates each service's MySQL user (D-24) |
+| `helm/nerdy-logistics` | The four services and the customer page, each with its own service account, Service and network policy. A job that runs before every install and upgrade creates each service's MySQL user (D-24) |
 
 The services read their passwords from files in `/run/secrets/nerdy-logistics`, never from the pod spec or the Helm values (D-23). In kind the files come from Kubernetes Secrets that the script generates. In Azure the Key Vault CSI driver writes them, signed in as the workload's own identity, and Kubernetes keeps no copy (D-25). The MySQL in `tests/kind/mysql.yaml` is a test stand-in only, like the one in compose. The real databases are in Azure MySQL.
 
-The script checks that the pods are ready under the restricted Pod Security Standard, that deliveries and returns reach tracking, and that refused parcels are refunded. The journeys run from a pod inside the cluster (`tests/smoke/cluster-journey.sh`), the same way as in AKS. It also checks that a deleted pod comes back, that Booking leaves its Service while MySQL is down, and that network policies refuse unlisted pods.
+The script checks that the pods are ready under the restricted Pod Security Standard, that deliveries and returns reach tracking, and that refused parcels are refunded. The journeys run from a pod inside the cluster (`tests/smoke/cluster-journey.sh`), the same way as in AKS. It also checks that a deleted pod comes back, that Booking leaves its Service while MySQL is down, and that network policies refuse unlisted pods. One journey goes through the customer page like a browser (`tests/smoke/customer-journey.sh`): sign up, send, get the number, track as a visitor, and delete the account. Its pod may reach only the page.
+
+Only the customer page may call the four APIs, and it has no access to RabbitMQ, not even the password. The Azure values leave the page out until its database, password and identity exist there (docs/17, D-28 step 2).
 
 `tests/helm/render-azure.sh` needs no Azure. It renders both charts with the Azure values (`helm/values/dev-azure/`) and made-up values in place of `terraform output` (`tests/helm/*.azure-placeholders.yaml`). It checks that every pod gets its passwords from Key Vault as its own identity, verifies the MySQL certificate, and pulls only from the registry. With `KUBE_CONTEXT` set, the kind API server also validates every manifest against the restricted Pod Security Standard.
 
@@ -132,7 +142,7 @@ GitHub Actions runs three workflows on every push, on pull requests from forks, 
 | Infrastructure | Terraform format and validate | Code is not formatted, a root does not match its lock file, or any root or module is invalid (`infrastructure/validate.sh`) |
 | Infrastructure | Trivy misconfiguration scan | Trivy finds a HIGH or CRITICAL misconfiguration in the Terraform code or the Helm charts that `.trivyignore.yaml` does not accept. All findings are listed afterwards |
 | Services | Build and test | A locked package changed, the build has a warning, or a unit or acceptance test fails |
-| Services | Deploy to kind and test | `helm lint` fails, any of the 21 checks in `tests/kind/kind-journey.sh` fails on a throwaway kind cluster, or any of the 13 checks of the Azure variant in `tests/helm/render-azure.sh` fails |
+| Services | Deploy to kind and test | `helm lint` fails, any of the 32 checks in `tests/kind/kind-journey.sh` fails on a throwaway kind cluster, or any of the 13 checks of the Azure variant in `tests/helm/render-azure.sh` fails |
 | Services | Build and scan images | An image does not build, or has a HIGH or CRITICAL vulnerability with a fix available |
 | Repository | Workflows, scripts and secrets | actionlint or ShellCheck reports a problem, or Trivy finds something that looks like a secret |
 

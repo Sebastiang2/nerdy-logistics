@@ -1,6 +1,10 @@
 {{- if .Values.dbSetup.enabled }}
 {{- include "nerdy.checkSecrets" . }}
 {{- $ctx := dict "root" $ "name" "db-setup" }}
+{{- $entries := list }}
+{{- range $name, $settings := .Values.services }}
+{{- $entries = append $entries (printf "%s:%s" $name (($settings | default dict).database | default $name)) }}
+{{- end }}
 {{- /* Hooks run before the services exist. Lower weights are created first; the Job runs last. */}}
 apiVersion: v1
 kind: ConfigMap
@@ -16,6 +20,7 @@ data:
   setup.sh: |
     #!/bin/bash
     # Creates or updates one MySQL user per service, with the password from its file.
+    # An entry is "service:database"; the names differ only for the customer page (web owns customer).
     # Each user may only use its own database, with what its migrations and queries need.
     # Running it again sets the passwords again, so it also applies rotated passwords.
     set -euo pipefail
@@ -34,14 +39,15 @@ data:
       mysql --defaults-extra-file=/tmp/admin.cnf -e 'SELECT 1' >/dev/null 2>&1 && break
       echo "waiting for MySQL ($i of 30)"; sleep 5
     done
-    for service in $SERVICES; do
+    for entry in $SERVICES; do
+      service=${entry%%:*}; database=${entry##*:}
       password=$(cat "$service-password")
       # Terraform generates letters and digits only (D-16), so the password is safe inside SQL quotes.
       case "$password" in ""|*[!A-Za-z0-9]*) echo "$service: the password must be letters and digits only" >&2; exit 1 ;; esac
       mysql --defaults-extra-file=/tmp/admin.cnf <<SQL
     CREATE USER IF NOT EXISTS '$service'@'%' IDENTIFIED BY '$password';
     ALTER USER '$service'@'%' IDENTIFIED BY '$password';
-    GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX ON \`$service\`.* TO '$service'@'%';
+    GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX ON \`$database\`.* TO '$service'@'%';
     SQL
       echo "$service: user ready"
     done
@@ -71,7 +77,7 @@ automountServiceAccountToken: false
      "helm.sh/hook" "pre-install,pre-upgrade"
      "helm.sh/hook-weight" "-10"
      "helm.sh/hook-delete-policy" "before-hook-creation") }}
-# The admin password and the four service passwords (D-25). A hook, so it exists before the Job.
+# The admin password and the service passwords (D-25). A hook, so it exists before the Job.
 {{ toYaml $spc }}
 {{- end }}
 {{- if .Values.networkPolicy.enabled }}
@@ -138,7 +144,7 @@ spec:
             - { name: DB_PORT, value: {{ .Values.database.port | quote }} }
             - { name: DB_ADMIN_USER, value: {{ required "dbSetup.adminUser is required" .Values.dbSetup.adminUser | quote }} }
             - { name: DB_SSL_MODE, value: {{ .Values.dbSetup.sslMode | quote }} }
-            - { name: SERVICES, value: {{ keys .Values.services | sortAlpha | join " " | quote }} }
+            - { name: SERVICES, value: {{ $entries | join " " | quote }} }
           resources:
             requests: { cpu: 50m, memory: 64Mi }
             limits: { cpu: 500m, memory: 256Mi }
