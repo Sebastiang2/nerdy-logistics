@@ -20,6 +20,9 @@ public sealed record Customer(string CustomerId, string Name)
         CookieAuthenticationDefaults.AuthenticationScheme));
 }
 
+/// <summary>Everything stored about a customer, except the password hash.</summary>
+public sealed record CustomerData(string CustomerId, string Name, string Email, DateTime CreatedAt);
+
 /// <summary>Customer accounts, in the customer database that only this page can reach (D-32).</summary>
 public sealed class Customers(MySqlDataSource database, IPasswordHasher<Customer> hasher)
 {
@@ -56,6 +59,30 @@ public sealed class Customers(MySqlDataSource database, IPasswordHasher<Customer
             new { Email = Normalize(email) }, cancellationToken: ct));
         var result = hasher.VerifyHashedPassword(null!, login?.PasswordHash ?? _unknownCustomerHash, password);
         return login is null || result == PasswordVerificationResult.Failed ? null : new Customer(login.CustomerId, login.Name);
+    }
+
+    /// <summary>Null when the account is deleted.</summary>
+    public async Task<CustomerData?> FindAsync(string customerId, CancellationToken ct)
+    {
+        await using var connection = await database.OpenConnectionAsync(ct);
+        return await connection.QuerySingleOrDefaultAsync<CustomerData>(new CommandDefinition(
+            "SELECT customer_id AS CustomerId, name AS Name, email AS Email, created_at AS CreatedAt FROM customers WHERE customer_id = @customerId",
+            new { customerId }, cancellationToken: ct));
+    }
+
+    /// <summary>
+    /// Deletes everything that tells who the customer is. The other services keep the random ID, which then points to nobody.
+    /// False when the password is wrong.
+    /// </summary>
+    public async Task<bool> DeleteAsync(string customerId, string password, CancellationToken ct)
+    {
+        await using var connection = await database.OpenConnectionAsync(ct);
+        var hash = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT password_hash FROM customers WHERE customer_id = @customerId", new { customerId }, cancellationToken: ct));
+        if (hash is null || hasher.VerifyHashedPassword(null!, hash, password) == PasswordVerificationResult.Failed) return false;
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM customers WHERE customer_id = @customerId", new { customerId }, cancellationToken: ct));
+        return true;
     }
 
     private static string Normalize(string email) => email.Trim().ToLowerInvariant();

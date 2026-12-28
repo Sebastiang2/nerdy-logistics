@@ -16,7 +16,7 @@
             @if (User.Identity?.IsAuthenticated == true)
             {
                 <a href="/mine-pakker">Mine pakker</a>
-                <span>@User.Identity.Name</span>
+                <a href="/min-konto">@User.Identity.Name</a>
                 <form method="post" action="/logg-ut">
                     @Html.AntiForgeryToken()
                     <button class="link">Logg ut</button>

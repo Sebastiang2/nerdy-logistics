@@ -1,0 +1,21 @@
+@page "/min-konto"
+@model MyAccountModel
+@{ ViewData["Title"] = "Min konto"; }
+<h1>Min konto</h1>
+<h2>Dette har vi lagret om deg</h2>
+<dl>
+    <dt>Navn</dt><dd>@Model.Stored.Name</dd>
+    <dt>E-post</dt><dd>@Model.Stored.Email</dd>
+    <dt>Konto opprettet</dt><dd>@Texts.Time(Model.Stored.CreatedAt)</dd>
+    <dt>Kunde-ID</dt><dd>@Model.Stored.CustomerId</dd>
+    <dt>Passord</dt><dd>Bare en hash, som ikke kan vises</dd>
+</dl>
+<p>Pakkene dine står under <a href="/mine-pakker">Mine pakker</a>. De er lagret med kunde-ID, uten navn og e-post.</p>
+<h2>Slett kontoen</h2>
+<p>Navn, e-post og passord slettes med en gang, og du kan ikke angre. Pakker som er på vei, kommer fram som vanlig. Ta vare på sendingsnumrene hvis du vil spore dem.</p>
+<form method="post">
+    <label asp-for="Password">Passord</label>
+    <input asp-for="Password" type="password" autocomplete="current-password" maxlength="128" required>
+    <span class="error" role="alert" asp-validation-for="Password"></span>
+    <button class="danger">Slett kontoen</button>
+</form>
