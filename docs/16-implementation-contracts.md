@@ -35,7 +35,7 @@ Carry W3C trace context in message headers. Use globally unique event IDs in the
 
 ## Broker configuration
 
-Use a durable topic exchange such as logistics.events. Bind booking.payment to PaymentCompleted, shipment.booking to BookingConfirmed, and tracking.shipment to ShipmentProcessed. Bind payment.compensation to BookingFailed when the compensation handler is implemented. Configure retry limits, dead-letter destinations and replay procedures. Test routing and publisher confirms.
+Use a durable topic exchange such as logistics.events. Bind booking.payment to PaymentCompleted, shipment.booking to BookingConfirmed, and tracking.shipment and payment.shipment to ShipmentProcessed. Bind payment.compensation to BookingFailed when the compensation handler is implemented. Configure retry limits, dead-letter destinations and replay procedures. Test routing and publisher confirms.
 
 ## Deployment ownership
 

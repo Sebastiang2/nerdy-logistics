@@ -39,3 +39,6 @@ TestResults/
 .idea/
 .vs/
 .claude/settings.local.json
+
+# Personal course history, kept out of the public repository (owner's choice)
+docs/Nerdy-Logistics-Milestone-Context.md

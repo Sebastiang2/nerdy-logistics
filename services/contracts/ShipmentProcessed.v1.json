@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:nerdy-logistics:event:ShipmentProcessed:v1",
   "title": "ShipmentProcessed v1",
-  "description": "Consignment created for a confirmed booking. Published by Shipment, consumed by Tracking.",
+  "description": "Consignment created for a confirmed booking. Published by Shipment, consumed by Tracking and Payment.",
   "type": "object",
   "properties": {
     "eventId": {
@@ -38,6 +38,11 @@
           "pattern": "^[A-Za-z0-9_-]{1,64}$",
           "description": "Booking ID."
         },
+        "paymentReference": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "The payment for this parcel. Payment uses it to see which paid parcels still wait."
+        },
         "bookingType": {
           "type": "string",
           "enum": [
@@ -50,6 +55,7 @@
       "required": [
         "consignmentNumber",
         "bookingId",
+        "paymentReference",
         "bookingType"
       ],
       "additionalProperties": false

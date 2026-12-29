@@ -10,7 +10,20 @@ Instrument services with OpenTelemetry. Run collectors in each cloud. Export Azu
 
 Propagate trace context in HTTP and RabbitMQ message headers. Link producer and consumer spans and include a business correlation ID and event ID. Test a trace across Payment, Booking, Shipment and Tracking.
 
+## Measurements
+
+The services report these, and leave out the health checks. Prometheus writes the names with underscores and adds the unit, such as `nerdy_parcel_wait_seconds`.
+
+| Measurement | Reported by | Used for |
+| --- | --- | --- |
+| http.server.request.duration | Every service, per route and status | Availability and latency of requests that were answered |
+| http.client.request.duration | The customer page, per service called | The same, seen by the caller. Also counts calls to a service that is down. Select on server_address, because sending the metrics is counted here too |
+| nerdy.parcel.wait | Payment | The Shipment SLO: time from payment to consignment number, for finished parcels |
+| nerdy.parcel.oldest_wait | Payment | The oldest paid parcel that still has no number. 0 when none is waiting |
+
 ## SLOs and alerts
+
+The decided targets, error budgets and burn-rate alerts are in docs/17 (D-35 and D-38). They take precedence over the proposals below.
 
 | Signal | Proposed target or action |
 | --- | --- |

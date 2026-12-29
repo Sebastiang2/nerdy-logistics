@@ -14,7 +14,7 @@ Use a durable exchange for integration events and a durable queue per consumer. 
 | --- | --- | --- |
 | PaymentCompleted | Payment | Booking |
 | BookingConfirmed | Booking | Shipment |
-| ShipmentProcessed | Shipment | Tracking |
+| ShipmentProcessed | Shipment | Tracking, and Payment to measure the wait (D-40) |
 | BookingFailed | Booking | Payment compensation handler |
 
 Define versioned event envelopes containing event ID, event type, schema version, occurred-at UTC, correlation ID, trace context and the minimum required payload. Validate contracts in CI.

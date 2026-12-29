@@ -5,6 +5,9 @@ using NerdyLogistics.Payment;
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults("payment");
 builder.AddEventConsumer<BookingFailed, RefundFailedBooking>("payment.compensation");
+builder.AddEventConsumer<ShipmentProcessed, RecordConsignment>("payment.shipment");
+builder.Services.AddSingleton<ParcelWait>();
+builder.Services.AddHostedService<OldestWaitPoller>();
 builder.Services.AddSingleton<PaymentService>();
 var app = builder.Build();
 

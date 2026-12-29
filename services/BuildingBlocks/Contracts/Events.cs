@@ -62,7 +62,7 @@ public sealed record BookingFailed(string PaymentReference, string Reason) : IEv
     public static int SchemaVersion => 1;
 }
 
-public sealed record ShipmentProcessed(string ConsignmentNumber, string BookingId, string BookingType) : IEventPayload
+public sealed record ShipmentProcessed(string ConsignmentNumber, string BookingId, string PaymentReference, string BookingType) : IEventPayload
 {
     public static string EventType => "ShipmentProcessed";
     public static int SchemaVersion => 1;

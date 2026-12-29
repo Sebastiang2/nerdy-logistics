@@ -15,8 +15,10 @@ using NerdyLogistics.Booking;
 using NerdyLogistics.BuildingBlocks.Messaging;
 using NerdyLogistics.Payment;
 using NerdyLogistics.Shipment;
+using NerdyLogistics.Tests;
 using NerdyLogistics.Tracking;
 using NerdyLogistics.Web;
+using OpenTelemetry.Metrics;
 using RabbitMQ.Client;
 
 [assembly: AssemblyFixture(typeof(NerdyLogistics.IntegrationTests.Platform))]
@@ -33,7 +35,7 @@ public sealed record TrackingView(
 public sealed class Platform : IAsyncLifetime
 {
     public const int MaxAttempts = 3;
-    public static readonly string[] Queues = ["booking.payment", "shipment.booking", "tracking.shipment", "payment.compensation"];
+    public static readonly string[] Queues = ["booking.payment", "shipment.booking", "tracking.shipment", "payment.compensation", "payment.shipment"];
 
     private readonly string _password = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
     private readonly IContainer _mysql;
@@ -59,6 +61,9 @@ public sealed class Platform : IAsyncLifetime
             .WithPortBinding(5672, assignRandomHostPort: true)
             .Build();
     }
+
+    /// <summary>What Payment would send to the monitoring system.</summary>
+    public Metrics PaymentMetrics { get; } = new();
 
     public HttpClient Payment => _clients["payment"];
     public HttpClient Booking => _clients["booking"];
@@ -109,14 +114,14 @@ public sealed class Platform : IAsyncLifetime
 
     public Task StartAsync(string service) => service switch
     {
-        "payment" => StartAsync<PaymentService>(service),
+        "payment" => StartAsync<PaymentService>(service, PaymentMetrics),
         "booking" => StartAsync<BookParcel>(service),
         "shipment" => StartAsync<ProcessShipment>(service),
         "tracking" => StartAsync<StartTracking>(service),
         _ => throw new ArgumentOutOfRangeException(nameof(service)),
     };
 
-    private Task StartAsync<TEntry>(string service) where TEntry : class
+    private Task StartAsync<TEntry>(string service, Metrics? metrics = null) where TEntry : class
     {
         var host = new ServiceHost<TEntry>(new Dictionary<string, string>
         {
@@ -125,8 +130,9 @@ public sealed class Platform : IAsyncLifetime
             ["Messaging:MaxAttempts"] = MaxAttempts.ToString(),
             ["Messaging:RetryDelayMs"] = "300",
             ["Messaging:OutboxPollMs"] = "50",
+            ["Metrics:OldestWaitPollMs"] = "200",
             ["Logging:LogLevel:Default"] = "Warning",
-        });
+        }, metrics);
         _clients[service] = host.CreateClient(); // Creating the client starts the service.
         _handlers[service] = host.Server.CreateHandler;
         _hosts[service] = host;
@@ -237,11 +243,12 @@ public sealed class Platform : IAsyncLifetime
         await _rabbit.DisposeAsync();
     }
 
-    private sealed class ServiceHost<TEntry>(Dictionary<string, string> settings) : WebApplicationFactory<TEntry> where TEntry : class
+    private sealed class ServiceHost<TEntry>(Dictionary<string, string> settings, Metrics? metrics) : WebApplicationFactory<TEntry> where TEntry : class
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             foreach (var (key, value) in settings) builder.UseSetting(key, value);
+            if (metrics is not null) builder.ConfigureTestServices(s => s.ConfigureOpenTelemetryMeterProvider(metrics.AddTo));
         }
     }
 }

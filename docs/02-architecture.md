@@ -55,6 +55,7 @@ flowchart TD
     Q --> S["Shipment"]
     S -->|"ShipmentProcessed"| Q
     Q --> T["Tracking"]
+    Q -->|"ShipmentProcessed"| P
 ~~~
 
 Declare explicit exchanges, routing keys and durable queues so each consumer receives its own relevant events. This diagram shows logical flow. Services publish events and consume only their subscriptions. Tracking starts after ShipmentProcessed.

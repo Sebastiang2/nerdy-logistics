@@ -68,6 +68,19 @@ Booking refuses a postcode outside the delivery area or a parcel over 35 kg, and
 | Tracking | http://localhost:8084 | `GET /tracking/{consignmentNumber}` |
 | RabbitMQ admin | http://localhost:15672 | User `nerdy`, password from `.env` |
 
+To read the services' metrics, start the platform with Prometheus as well and open http://localhost:9090:
+
+```bash
+docker compose -f compose.yaml -f compose.monitoring.yaml up -d --build --wait
+```
+
+| Question | Query |
+| --- | --- |
+| Requests by service, route and status | `sum by (job, http_route, http_response_status_code) (http_server_request_duration_seconds_count)` |
+| Share of Tracking's answers within 200 ms | `sum(http_server_request_duration_seconds_bucket{job="nerdy-logistics/tracking", le="0.2"}) / sum(http_server_request_duration_seconds_count{job="nerdy-logistics/tracking"})` |
+| Average wait for a consignment number, in seconds | `nerdy_parcel_wait_seconds_sum / nerdy_parcel_wait_seconds_count` |
+| The oldest parcel still waiting, in seconds | `max(nerdy_parcel_oldest_wait_seconds)` |
+
 Payment is simulated: no provider is called and no money moves. Send `"simulatedOutcome": "failed"` for a declined payment, and an `Idempotency-Key` header to make retries safe. Every service has `/health/live` and `/health/ready`.
 
 Tests:

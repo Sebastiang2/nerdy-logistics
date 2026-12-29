@@ -1,0 +1,22 @@
+# Adds Prometheus, so the services' metrics can be read locally. It uses about 150 MB of memory.
+#   docker compose -f compose.yaml -f compose.monitoring.yaml up --build
+# Then open http://localhost:9090. Traces are not stored: Prometheus takes metrics only.
+x-metrics: &metrics
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://prometheus:9090/api/v1/otlp
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+  OTEL_METRIC_EXPORT_INTERVAL: "5000" # milliseconds. The default is a minute.
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-otlp-receiver
+      - --storage.tsdb.retention.time=1d
+    ports:
+      - "127.0.0.1:9090:9090"
+  payment: { environment: *metrics }
+  booking: { environment: *metrics }
+  shipment: { environment: *metrics }
+  tracking: { environment: *metrics }
+  web: { environment: *metrics }

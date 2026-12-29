@@ -45,6 +45,6 @@ public sealed class ProcessShipment(ILogger<ProcessShipment> logger) : IEventHan
         }
 
         await Outbox.EnqueueAsync(transaction, message.CorrelationId,
-            new ShipmentProcessed(consignmentNumber, booking.BookingId, booking.BookingType));
+            new ShipmentProcessed(consignmentNumber, booking.BookingId, booking.PaymentReference, booking.BookingType));
     }
 }

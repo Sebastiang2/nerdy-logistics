@@ -16,7 +16,7 @@ public class ContractTests
         { "BookingConfirmed", Sample(new BookingConfirmed("bkg-1", "pay-1", BookingTypes.Delivery, "0150", "5003", 2.5m)) },
         { "BookingFailed", Sample(new BookingFailed("pay-1", BookingFailureReasons.OutsideDeliveryArea)) },
         { "BookingFailed", Sample(new BookingFailed("pay-1", BookingFailureReasons.OverWeightLimit)) },
-        { "ShipmentProcessed", Sample(new ShipmentProcessed("NL123456789012", "bkg-1", BookingTypes.Delivery)) },
+        { "ShipmentProcessed", Sample(new ShipmentProcessed("NL123456789012", "bkg-1", "pay-1", BookingTypes.Delivery)) },
     };
 
     [Theory]
